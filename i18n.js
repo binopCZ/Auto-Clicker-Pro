@@ -1,4 +1,4 @@
-/* Auto Clicker v3.5 — Multi-Language Localization (EN, ES, DE, CS) */
+/* Auto Clicker v4.0 — Multi-Language Localization (EN, ES, DE, CS) */
 (() => {
   const SUPPORTED_LANGS = ['en', 'es', 'de', 'cs'];
 
@@ -18,7 +18,7 @@
 
   const STRINGS = {
     en: {
-      appTitle: 'Auto Clicker v3.5',
+      appTitle: 'Auto Clicker v4.0',
       // Header & Status
       profileChipTitle: 'Active profile (click to switch or manage)',
       profileChipMatched: 'Profile “{name}” auto-selected for this site',
@@ -257,7 +257,7 @@
     },
 
     es: {
-      appTitle: 'Auto Clicker v3.5',
+      appTitle: 'Auto Clicker v4.0',
       profileChipTitle: 'Perfil activo (clic para cambiar o gestionar)',
       profileChipMatched: 'Perfil «{name}» elegido automáticamente para esta web',
       profileChipActive: 'Perfil activo: {name}',
@@ -486,7 +486,7 @@
     },
 
     de: {
-      appTitle: 'Auto Clicker v3.5',
+      appTitle: 'Auto Clicker v4.0',
       profileChipTitle: 'Aktives Profil (klicken zum Wechseln oder Verwalten)',
       profileChipMatched: 'Profil „{name}“ automatisch für diese Seite gewählt',
       profileChipActive: 'Aktives Profil: {name}',
@@ -715,7 +715,7 @@
     },
 
     cs: {
-      appTitle: 'Auto Clicker v3.5',
+      appTitle: 'Auto Clicker v4.0',
       profileChipTitle: 'Aktivní profil (klikni pro změnu nebo správu)',
       profileChipMatched: 'Profil „{name}“ automaticky vybrán podle adresy stránky',
       profileChipActive: 'Aktivní profil: {name}',
