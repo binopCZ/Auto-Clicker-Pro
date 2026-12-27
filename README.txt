@@ -1,4 +1,4 @@
-Auto Clicker 4.0.1 — Chrome Manifest V3
+Auto Clicker 4.0.2 — Chrome Manifest V3
 ========================================
 
 A local Chrome extension for automating clicks on web pages.
@@ -19,11 +19,13 @@ Quick start:
 
 Features:
 - Multi-target selection and per-target settings.
+- 50 ms default interval, configurable down to 10 ms (100 CPS theoretical maximum).
+- Recorded macro pauses replay at their captured intervals without added timing variation.
 - Sequential and parallel click modes.
 - Per-site profiles, import/export, and four UI languages.
 - Countdown, pause/resume, ESC and mouse-movement safety controls.
 - Floating Mini-HUD and click telemetry.
-- Click recording and target testing.
+- Click recording and target testing. Recorded intervals are measured between clicks; the final repeat gap uses the configured default interval.
 - Correct mouse button state in generated mouse and pointer events.
 - On-demand page-script injection using activeTab; no blanket <all_urls>
   host permission and no always-on content script on every website.
