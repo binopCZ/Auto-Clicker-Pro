@@ -48,6 +48,9 @@ function setBadge(tabId, state) {
   if (state === 'recording') {
     text = 'REC';
     color = '#ef4444';
+  } else if (state === 'picking') {
+    text = 'ADD';
+    color = '#06b6d4';
   } else if (state === 'paused') {
     text = 'II';
     color = '#f59e0b';
@@ -119,6 +122,7 @@ async function sendToActiveTab(message) {
 function stateFromResponse(res) {
   if (!res) return 'idle';
   if (res.recording) return 'recording';
+  if (res.pickerActive) return 'picking';
   if (res.running && res.paused) return 'paused';
   if (res.running) return 'running';
   return 'idle';
@@ -130,7 +134,8 @@ chrome.commands.onCommand.addListener(async (command) => {
     const res = await sendToActiveTab({ type: 'AC_TOGGLE' });
     if (res && res.tabId) setBadge(res.tabId, stateFromResponse(res));
   } else if (command === 'pick-target') {
-    await sendToActiveTab({ type: 'AC_START_PICKER' });
+    const res = await sendToActiveTab({ type: 'AC_TOGGLE_PICKER' });
+    if (res && res.tabId) setBadge(res.tabId, stateFromResponse(res));
   } else if (command === 'toggle-pause') {
     const res = await sendToActiveTab({ type: 'AC_TOGGLE_PAUSE' });
     if (res && res.tabId) setBadge(res.tabId, stateFromResponse(res));

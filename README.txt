@@ -1,4 +1,4 @@
-Auto Clicker v3.1 — Chrome Manifest V3 Rozšíření
+Auto Clicker v3.2 — Chrome Manifest V3 Rozšíření
 ==================================================
 
 Jak nainstalovat do Chrome / Edge / Brave:
@@ -8,23 +8,27 @@ Jak nainstalovat do Chrome / Edge / Brave:
 4. Klikněte na "Načíst rozbalené" a vyberte složku Auto_Klik2027.
 
 Jak začít během 10 sekund:
-1. Otevřete stránku, na které chcete klikat, a klikněte na ikonu Auto Clicker.
-2. Na úvodní obrazovce klikněte na "+ Vybrat tlačítko" (nebo "● Nahrát kroky" pro více kliknutí za sebou).
-3. Na stránce klikněte na požadované tlačítko.
-4. Zvolte rychlost (např. 100 ms = 10 kliků za sekundu) a klikněte na "Spustit".
+1. Otevřete stránku a klikněte na ikonu Auto Clicker.
+2. Klikněte na "+ Vybrat cíle" (nebo stiskněte Alt+Shift+P).
+3. Na stránce můžete postupně naklikat kolik chcete tlačítek (včetně scrollování),
+   zobrazí se u nich čísla 1, 2, 3… Na konci klikněte na "Hotovo" (nebo ESC).
+4. Nastavte pauzu a klikněte na "Spustit" (Alt+Shift+S).
 
-Hlavní funkce v3.1:
-- Jednoduché tmavé i světlé rozhraní (popup i boční panel prohlížeče)
-- Přirozený rytmus (náhodná odchylka kolem nastavené pauzy) a živý graf rychlosti
-- Chytré vyhledávání cílů (funguje i přes Shadow DOM a při drobné změně stránky)
-- Nahrávání posloupnosti kroků klikáním na stránce (tlačítko ●)
-- Workflow s podmínkami (počkat na tlačítko, hlídat text, posunout stránku, 1× nebo opakovaně)
-- Plovoucí Mini-HUD přímo na stránce (přetažitelný myší)
-- Profily pro různé weby + uložení a obnovení zálohy (JSON)
+Novinky ve verzi 3.2:
+- Průběžný výběr více cílů najednou (bez opakovaného otevírání okna!)
+  s očíslovanými značkami na stránce, tlačítky Zpět (Ctrl+Z), Hotovo i Zrušit
+- Viditelné a přehledné nastavení posouvání stránky (Scroll) pro režim Chytrý:
+  - směr (dolů / nahoru / oběma směry), krok (px), počet pokusů, čekání (ms)
+  - automatické posunutí na cíl před kliknutím + tlačítko "Zkusit scroll"
+  - podpora i vnitřních posouvatelných panelů (SPA weby)
+- Zpět (Undo) také při nahrávání kroků makra
+- Bezpečné dvoukrokové mazání ("Smazat vše" → "Opravdu?")
+- Opravy psaní čísel a focusu v polích (žádné přeskakování kurzoru)
+- Původní vlajková sada ikon přímo v záhlaví aplikace
 
 Klávesové zkratky:
 - Spustit / Zastavit: Alt+Shift+S
-- Vybrat tlačítko na stránce: Alt+Shift+P (Escape zruší)
+- Výběr více cílů (start / konec): Alt+Shift+P (ESC / Enter uloží, Ctrl+Z vrátí poslední)
 - Pozastavit / Pokračovat: Alt+Shift+X
 - Plovoucí Mini-HUD: Alt+Shift+H
 
