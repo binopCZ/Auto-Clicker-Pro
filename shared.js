@@ -22,7 +22,7 @@
 
     const normalized = {
       id: t.id || 't_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
-      label: String(t.label || 'Cíl').trim().slice(0, 48) || 'Cíl',
+      label: String(t.label || 'Target').trim().slice(0, 48) || 'Target',
       selector: String(t.selector || '').trim(),
       fallbacks,
       inShadow: Boolean(t.inShadow || String(t.selector || '').includes('>>>')),
@@ -50,7 +50,7 @@
 
     return {
       id: overrides.id || 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      name: String(overrides.name || 'Výchozí').trim().slice(0, 32) || 'Výchozí',
+      name: String(overrides.name || 'Default').trim().slice(0, 32) || 'Default',
       urlPattern: String(overrides.urlPattern || '').trim(),
       mode,
       intervalMs: clampNumber(overrides.intervalMs, 20, 10000, 100),
@@ -110,11 +110,12 @@
   function createDefaultConfig() {
     const defaultProfile = createProfile({
       id: 'default',
-      name: 'Výchozí',
+      name: 'Default',
       urlPattern: '',
     });
     return {
       version: 3,
+      lang: 'en',
       theme: 'dark',
       autoMatchUrl: true,
       activeProfileId: defaultProfile.id,
@@ -127,11 +128,17 @@
       return createDefaultConfig();
     }
 
+    const lang = ['en', 'es', 'de', 'cs'].includes(raw.lang) ? raw.lang : 'en';
+
     if (raw.version === 3 && Array.isArray(raw.profiles) && raw.profiles.length > 0) {
       const profiles = raw.profiles.map((p) => createProfile(p));
+      if (!raw.lang && profiles[0].id === 'default' && profiles[0].name === 'Výchozí') {
+        profiles[0].name = 'Default';
+      }
       const activeExists = profiles.some((p) => p.id === raw.activeProfileId);
       return {
         version: 3,
+        lang,
         theme: raw.theme === 'light' ? 'light' : 'dark',
         autoMatchUrl: raw.autoMatchUrl !== undefined ? Boolean(raw.autoMatchUrl) : true,
         activeProfileId: activeExists ? raw.activeProfileId : profiles[0].id,
@@ -141,7 +148,7 @@
 
     const migratedProfile = createProfile({
       id: 'default',
-      name: 'Výchozí',
+      name: 'Default',
       urlPattern: '',
       mode: raw.mode,
       intervalMs: raw.intervalMs,
@@ -157,6 +164,7 @@
 
     return {
       version: 3,
+      lang,
       theme: raw.theme === 'light' ? 'light' : 'dark',
       autoMatchUrl: true,
       activeProfileId: migratedProfile.id,

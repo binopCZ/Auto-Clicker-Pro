@@ -17,6 +17,7 @@
   };
 
   const S = globalThis.ACShared;
+  const I18N = globalThis.ACI18n;
 
   // --- Runtime state ---
   let running = false;
@@ -26,6 +27,19 @@
   let token = 0;
   let activeCfg = null;
   let activeProfile = null;
+  let activeLang = 'en';
+
+  const tr = (key, vars = null) => (I18N ? I18N.t(activeLang, key, vars) : key);
+  const trp = (n, k1, kf, km, vars = {}) =>
+    I18N ? I18N.tp(activeLang, n, k1, kf, km, vars) : String(n);
+
+  try {
+    chrome.storage.local.get(['acConfig']).then((st) => {
+      if (st && st.acConfig) {
+        activeLang = I18N ? I18N.normLang(st.acConfig.lang) : 'en';
+      }
+    }).catch(() => {});
+  } catch (_) {}
 
   let totalClicks = 0;
   let completedCycles = 0;
@@ -684,12 +698,12 @@
 
   function checkLimits(profile) {
     if (profile.maxClicks > 0 && totalClicks >= profile.maxClicks) {
-      showToast(`Hotovo · dosaženo ${S.formatNumber(profile.maxClicks)} kliků`);
+      showToast(tr('toastMaxClicks', { n: S.formatNumber(profile.maxClicks) }));
       stopEngine(profile);
       return true;
     }
     if (profile.maxDurationSec > 0 && getElapsedSec() >= profile.maxDurationSec) {
-      showToast(`Hotovo · časový limit ${profile.maxDurationSec} s`);
+      showToast(tr('toastMaxDuration', { s: profile.maxDurationSec }));
       stopEngine(profile);
       return true;
     }
@@ -802,12 +816,19 @@
       const wrap = document.createElement('div');
       wrap.className = 'wrap';
       wrap.innerHTML =
-        '<div class="num" data-num></div><div class="txt"><span class="title">Klikání brzy začne</span><span class="sub">ESC pro zrušení</span></div>';
+        '<div class="num" data-num></div><div class="txt"><span class="title" data-cd-title></span><span class="sub" data-cd-sub></span></div>';
       sr.append(st, wrap);
       document.documentElement.appendChild(countdownHost);
     }
-    const numEl = countdownHost.shadowRoot && countdownHost.shadowRoot.querySelector('[data-num]');
-    if (numEl) numEl.textContent = String(secondsLeft);
+    const sr = countdownHost.shadowRoot;
+    if (sr) {
+      const numEl = sr.querySelector('[data-num]');
+      const titleEl = sr.querySelector('[data-cd-title]');
+      const subEl = sr.querySelector('[data-cd-sub]');
+      if (numEl) numEl.textContent = String(secondsLeft);
+      if (titleEl) titleEl.textContent = tr('countdownTitle');
+      if (subEl) subEl.textContent = tr('countdownSub');
+    }
   }
 
   // --- Safety Guards: ESC & Trusted Mouse Movement (v3.4) ---
@@ -841,7 +862,7 @@
       if (profile.stopOnEsc !== false && e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        showToast('Zastaveno klávesou ESC', '#f59e0b');
+        showToast(tr('toastStopEsc'), '#f59e0b');
         stopEngine(profile);
       }
     };
@@ -863,7 +884,7 @@
 
       const dist = Math.hypot(e.clientX - baseline.x, e.clientY - baseline.y);
       if (dist >= 22) {
-        showToast('Pojistka: zastaveno pohybem myši', '#f59e0b');
+        showToast(tr('toastStopMove'), '#f59e0b');
         stopEngine(profile);
       }
     };
@@ -922,14 +943,14 @@
       if (activeProfile && activeProfile.soundEnabled) playBeep(680, 0.06);
       notifyState('running');
       updateHud();
-      showToast('Pokračuji v klikání');
+      showToast(tr('toastResumed'));
     } else {
       elapsedBeforePause += performance.now() - startedAt;
       paused = true;
       if (activeProfile && activeProfile.soundEnabled) playBeep(500, 0.06);
       notifyState('paused');
       updateHud();
-      showToast('Klikání pozastaveno', '#f59e0b');
+      showToast(tr('toastPaused'), '#f59e0b');
     }
     return buildStatus();
   }
@@ -937,6 +958,7 @@
   async function loadProfile() {
     const store = await chrome.storage.local.get(['acConfig']);
     activeCfg = S.migrateConfig(store.acConfig);
+    activeLang = I18N ? I18N.normLang(activeCfg.lang) : 'en';
     const { profile } = S.resolveActiveProfile(activeCfg, location.href);
     activeProfile = profile;
     return profile;
@@ -949,7 +971,7 @@
     const allTargets = profile.targets || [];
     const activeTargets = allTargets.filter((t) => t.enabled && t.selector);
     if (!activeTargets.length) {
-      showToast('Nejdřív vyber alespoň jeden cíl', '#ef4444');
+      showToast(tr('toastNeedTarget'), '#ef4444');
       return { running: false, paused: false, error: 'no-targets', pageUrl: location.href };
     }
 
@@ -1078,7 +1100,7 @@
             if (isLastInCycle) {
               completedCycles += 1;
               if (profile.maxCycles > 0 && completedCycles >= profile.maxCycles) {
-                showToast(`Hotovo · dokončeno ${profile.maxCycles}× opakování`);
+                showToast(tr('toastMaxCycles', { n: profile.maxCycles }));
                 stopEngine(profile);
                 break;
               }
@@ -1247,11 +1269,11 @@
       <span class="metric" data-clicks>0</span>
       <span class="quota" data-quota hidden></span>
       <div class="actions">
-        <button class="btn" data-pause title="Pozastavit / Spustit (Alt+Shift+X)"></button>
-        <button class="btn stop" data-stop title="Zastavit / Skrýt (Alt+Shift+S)">
+        <button class="btn" data-pause></button>
+        <button class="btn stop" data-stop>
           <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
         </button>
-        <button class="btn" data-pick title="Přidat cíl (Alt+Shift+P)">
+        <button class="btn" data-pick>
           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2">
             <circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
           </svg>
@@ -1337,30 +1359,32 @@
     hudHost.style.display = hudVisible ? 'block' : 'none';
     if (!hudVisible) return;
 
+    hudRefs.pauseBtn.title = tr('hudPauseTitle');
+    hudRefs.stopBtn.title = tr('hudStopTitle');
+    hudRefs.pickBtn.title = tr('hudPickTitle');
+
     const pill = hudRefs.pill;
     const isCountdown = running && activeAction === 'countdown';
     pill.classList.toggle('countdown', isCountdown);
     pill.classList.toggle('running', running && !paused && !isCountdown);
     pill.classList.toggle('paused', running && paused);
     pill.classList.toggle('idle', !running);
+    hudRefs.pauseBtn.style.display = isCountdown ? 'none' : 'flex';
 
     if (isCountdown) {
-      hudRefs.state.textContent = `ZA ${countdownLeft}s`;
-      hudRefs.pauseBtn.classList.remove('start');
-      hudRefs.pauseBtn.innerHTML =
-        '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+      hudRefs.state.textContent = tr('hudCountdown', { s: countdownLeft });
     } else if (running && !paused) {
-      hudRefs.state.textContent = 'BĚŽÍ';
+      hudRefs.state.textContent = tr('hudRun');
       hudRefs.pauseBtn.classList.remove('start');
       hudRefs.pauseBtn.innerHTML =
         '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
     } else if (running && paused) {
-      hudRefs.state.textContent = 'PAUZA';
+      hudRefs.state.textContent = tr('hudPause');
       hudRefs.pauseBtn.classList.add('start');
       hudRefs.pauseBtn.innerHTML =
         '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M7 5l12 7-12 7V5z"/></svg>';
     } else {
-      hudRefs.state.textContent = 'STOP';
+      hudRefs.state.textContent = tr('hudStop');
       hudRefs.pauseBtn.classList.add('start');
       hudRefs.pauseBtn.innerHTML =
         '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M7 5l12 7-12 7V5z"/></svg>';
@@ -1378,9 +1402,12 @@
     if (running && !isCountdown && prof) {
       if (prof.maxDurationSec > 0) {
         const rem = Math.max(0, prof.maxDurationSec - getElapsedSec());
-        quotaText = `zbývá ${rem} s`;
+        quotaText = tr('hudQuotaSec', { s: rem });
       } else if (prof.maxCycles > 0 && prof.mode !== 'parallel') {
-        quotaText = `kolo ${Math.min(prof.maxCycles, completedCycles + 1)}/${prof.maxCycles}`;
+        quotaText = tr('hudQuotaRound', {
+          cur: Math.min(prof.maxCycles, completedCycles + 1),
+          max: prof.maxCycles,
+        });
       }
     }
     hudRefs.quota.hidden = !quotaText;
@@ -1490,29 +1517,33 @@
     dot.className = 'dot';
     const statusLabel = document.createElement('span');
     statusLabel.textContent = isReplaceMode
-      ? `Vyber nové tlačítko pro „${replaceLabel.slice(0, 20) || 'cíl'}“`
-      : 'Klikej na cíle (0)';
+      ? tr('pickerReplaceBanner', {
+          label: replaceLabel.slice(0, 20) || tr('pickerReplaceDefault'),
+        })
+      : tr('pickerInitial');
     const hint = document.createElement('span');
     hint.className = 'hint';
-    hint.textContent = isReplaceMode ? '· ESC zruší' : '· můžeš scrollovat';
+    hint.textContent = isReplaceMode ? tr('pickerReplaceHint') : tr('pickerScrollHint');
     const undoBtn = document.createElement('button');
     undoBtn.type = 'button';
     undoBtn.className = 'btn';
-    undoBtn.textContent = '↶ Zpět';
+    undoBtn.textContent = tr('pickerUndo');
     undoBtn.disabled = true;
     undoBtn.hidden = isReplaceMode;
-    undoBtn.title = 'Odebrat naposledy vybraný cíl';
+    undoBtn.title = tr('pickerUndoTitle');
     const doneBtn = document.createElement('button');
     doneBtn.type = 'button';
     doneBtn.className = 'btn btn-done';
-    doneBtn.textContent = 'Hotovo';
+    doneBtn.textContent = tr('pickerDone');
     doneBtn.hidden = isReplaceMode;
-    doneBtn.title = 'Ukončit výběr a nechat cíle uložené (ESC / Enter)';
+    doneBtn.title = tr('pickerDoneTitle');
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'btn btn-cancel';
-    cancelBtn.textContent = 'Zrušit';
-    cancelBtn.title = isReplaceMode ? 'Zrušit změnu cíle' : 'Zrušit cíle přidané během tohoto výběru';
+    cancelBtn.textContent = tr('pickerCancel');
+    cancelBtn.title = isReplaceMode
+      ? tr('pickerCancelReplaceTitle')
+      : tr('pickerCancelTitle');
 
     bar.append(dot, statusLabel, hint, undoBtn, doneBtn, cancelBtn);
     pickerShadow.append(pStyle, bar);
@@ -1527,14 +1558,13 @@
       if (isReplaceMode) return;
       const n = sessionTargets.length;
       if (n === 0) {
-        statusLabel.textContent = 'Klikej na cíle (0)';
-        hint.textContent = '· můžeš scrollovat';
-        doneBtn.textContent = 'Hotovo';
+        statusLabel.textContent = tr('pickerInitial');
+        hint.textContent = tr('pickerScrollHint');
+        doneBtn.textContent = tr('pickerDone');
       } else {
-        const word = S.pluralCz(n, 'cíl', 'cíle', 'cílů');
-        statusLabel.textContent = `Přidáno: ${n} ${word}`;
-        hint.textContent = '· klikej dál';
-        doneBtn.textContent = `Hotovo (${n})`;
+        statusLabel.textContent = trp(n, 'pickerAddedOne', 'pickerAddedFew', 'pickerAddedMany');
+        hint.textContent = tr('pickerKeepGoing');
+        doneBtn.textContent = tr('pickerDoneCount', { n });
       }
       undoBtn.disabled = n === 0;
     };
@@ -1660,7 +1690,7 @@
       blockEvent(e);
       const target = getRealTarget(e);
       if (!target || target === document.documentElement || target === document.body) {
-        showToast('Klikni přímo na tlačítko nebo prvek', '#f59e0b');
+        showToast(tr('toastClickDirectly'), '#f59e0b');
         return;
       }
 
@@ -1685,7 +1715,10 @@
             }
             await chrome.storage.local.set({ acConfig: cfg });
           });
-          showToast(`Změněno na: ${smartTarget.label} (${smartTarget.stability}%)`, '#06b6d4');
+          showToast(
+            tr('toastReplaced', { label: smartTarget.label, stability: smartTarget.stability }),
+            '#06b6d4'
+          );
           return;
         }
 
@@ -1706,7 +1739,7 @@
           await chrome.storage.local.set({ acConfig: cfg });
         });
       } catch (_) {
-        showToast('Chyba při přidávání cíle', '#ef4444');
+        showToast(tr('toastAddError'), '#ef4444');
       }
     };
 
@@ -1716,7 +1749,7 @@
       last.pin.remove();
       repositionAllPins();
       refreshBar();
-      showToast(`Odebrán: ${last.label}`, '#f59e0b');
+      showToast(tr('toastRemovedLabel', { label: last.label }), '#f59e0b');
       enqueueStorage(async () => {
         const store = await chrome.storage.local.get(['acConfig']);
         const cfg = S.migrateConfig(store.acConfig);
@@ -1767,12 +1800,14 @@
           profile.targets = profile.targets.filter((t) => !removeSet.has(t.id));
           await chrome.storage.local.set({ acConfig: cfg });
         });
-        showToast('Výběr cílů zrušen', '#64748b');
+        showToast(tr('toastPickCanceled'), '#64748b');
       } else if (addedIds.length) {
-        const word = S.pluralCz(addedIds.length, 'cíl', 'cíle', 'cílů');
-        showToast(`Hotovo · uloženo ${addedIds.length} ${word}`, '#10b981');
+        showToast(
+          trp(addedIds.length, 'toastPickSavedOne', 'toastPickSavedFew', 'toastPickSavedMany'),
+          '#10b981'
+        );
       } else {
-        showToast('Výběr cílů ukončen', '#64748b');
+        showToast(tr('toastPickEnded'), '#64748b');
       }
 
       notifyState('idle');
@@ -1878,29 +1913,31 @@
     const bar = document.createElement('div');
     bar.className = 'bar';
     const label = document.createElement('span');
-    label.textContent = '● Klikej na stránce (0 kroků)';
+    label.textContent = tr('recPromptZero');
     const undoBtn = document.createElement('button');
     undoBtn.type = 'button';
     undoBtn.className = 'btn';
-    undoBtn.textContent = '↶ Zpět';
+    undoBtn.textContent = tr('pickerUndo');
     undoBtn.disabled = true;
     const doneBtn = document.createElement('button');
     doneBtn.type = 'button';
     doneBtn.className = 'btn btn-save';
-    doneBtn.textContent = 'Uložit';
+    doneBtn.textContent = tr('recSave');
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'btn';
-    cancelBtn.textContent = 'Zrušit';
+    cancelBtn.textContent = tr('pickerCancel');
     bar.append(label, undoBtn, doneBtn, cancelBtn);
     recShadow.append(recStyle, bar);
     document.documentElement.appendChild(recHost);
 
     const refreshLabel = () => {
-      const word = S.pluralCz(steps.length, 'krok', 'kroky', 'kroků');
-      label.textContent = `● Klikej na stránce (${steps.length} ${word})`;
+      label.textContent =
+        steps.length === 0
+          ? tr('recPromptZero')
+          : trp(steps.length, 'recPromptOne', 'recPromptFew', 'recPromptMany');
       undoBtn.disabled = steps.length === 0;
-      doneBtn.textContent = steps.length ? `Uložit (${steps.length})` : 'Uložit';
+      doneBtn.textContent = steps.length ? tr('recSaveCount', { n: steps.length }) : tr('recSave');
     };
 
     const onClickCapture = (e) => {
@@ -1961,13 +1998,15 @@
           const { profile } = S.resolveActiveProfile(cfg, location.href);
           profile.targets.push(...steps);
           await chrome.storage.local.set({ acConfig: cfg });
-          const word = S.pluralCz(steps.length, 'krok', 'kroky', 'kroků');
-          showToast(`Uloženo: ${steps.length} ${word}`, '#10b981');
+          showToast(
+            trp(steps.length, 'toastSavedStepsOne', 'toastSavedStepsFew', 'toastSavedStepsMany'),
+            '#10b981'
+          );
         } catch (_) {
-          showToast('Chyba při ukládání makra', '#ef4444');
+          showToast(tr('toastSaveMacroErr'), '#ef4444');
         }
       } else {
-        showToast(save ? 'Žádné kroky nebyly nahrány' : 'Nahrávání zrušeno', '#64748b');
+        showToast(save ? tr('toastNoSteps') : tr('toastRecordCanceled'), '#64748b');
       }
       notifyState('idle');
       return buildStatus();
@@ -1987,7 +2026,7 @@
       const removed = steps.pop();
       if (removed) {
         if (steps.length > 0) steps[steps.length - 1].useCustomInterval = false;
-        showToast(`Odebrán krok: ${removed.label}`, '#f59e0b');
+        showToast(tr('toastRemovedStep', { label: removed.label }), '#f59e0b');
       }
       refreshLabel();
     });
@@ -2016,7 +2055,7 @@
   function highlightTarget(target) {
     const res = findElementSmart(target);
     if (!res.el) {
-      showToast('Toto tlačítko na aktuální stránce není', '#f59e0b');
+      showToast(tr('toastNotOnPage'), '#f59e0b');
       return { ok: false, found: false };
     }
     try {
@@ -2045,7 +2084,7 @@
         box.style.opacity = '0';
         setTimeout(() => box.remove(), 320);
       }, 1400);
-      if (res.healed) showToast(`Nalezeno záložním vyhledáním (${res.kind})`, '#06b6d4');
+      if (res.healed) showToast(tr('toastHealed', { kind: res.kind }), '#06b6d4');
     }, 180);
     return { ok: true, found: true, healed: res.healed, kind: res.kind };
   }
@@ -2053,7 +2092,7 @@
   async function testClickTarget(target) {
     const res = findElementSmart(target);
     if (!res.el) {
-      showToast('Toto tlačítko na aktuální stránce není', '#f59e0b');
+      showToast(tr('toastNotOnPage'), '#f59e0b');
       return { ok: true, clicked: false };
     }
     const profile = await loadProfile();
@@ -2064,9 +2103,9 @@
     }
     const ok = performClick(res.el, profile, true, target, false);
     if (ok) {
-      showToast(`Test kliknutí: „${target.label}“`, '#06b6d4');
+      showToast(tr('toastTestClickOk', { label: target.label }), '#06b6d4');
     } else {
-      showToast('Na tento prvek se nepodařilo kliknout', '#ef4444');
+      showToast(tr('toastTestClickFail'), '#ef4444');
     }
     return { ok: true, clicked: ok, healed: res.healed, kind: res.kind };
   }
@@ -2166,7 +2205,22 @@
     return false;
   }
 
+  function onStorageChanged(changes, area) {
+    if (area === 'local' && changes.acConfig && changes.acConfig.newValue) {
+      const nextCfg = S.migrateConfig(changes.acConfig.newValue);
+      activeCfg = nextCfg;
+      activeLang = I18N ? I18N.normLang(nextCfg.lang) : 'en';
+      const { profile } = S.resolveActiveProfile(nextCfg, location.href);
+      activeProfile = profile;
+      updateHud();
+      if (running && activeAction === 'countdown' && countdownLeft > 0) {
+        showCountdownOverlay(countdownLeft);
+      }
+    }
+  }
+
   chrome.runtime.onMessage.addListener(onRuntimeMessage);
+  chrome.storage.onChanged.addListener(onStorageChanged);
 
   window.__acV3Teardown = () => {
     running = false;
@@ -2181,6 +2235,7 @@
     document.querySelectorAll('[data-ac-overlay],[data-ac-toast]').forEach((n) => n.remove());
     try {
       chrome.runtime.onMessage.removeListener(onRuntimeMessage);
+      chrome.storage.onChanged.removeListener(onStorageChanged);
     } catch (_) {}
   };
 })();

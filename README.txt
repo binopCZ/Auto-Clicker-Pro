@@ -1,34 +1,34 @@
-Auto Clicker v3.4 — Chrome Manifest V3 Rozšíření
-==================================================
+Auto Clicker v3.5 — Chrome Manifest V3 Extension
+================================================
 
-Jak nainstalovat do Chrome / Edge / Brave:
-1. Stáhněte nebo rozbalte složku repozitáře v počítači.
-2. Otevřete adresu chrome://extensions
-3. Zapněte "Režim pro vývojáře" (vpravo nahoře).
-4. Klikněte na "Načíst rozbalené" a vyberte složku Auto_Klik2027.
+How to install in Chrome / Edge / Brave:
+1. Download or extract this repository folder on your computer.
+2. Open chrome://extensions
+3. Turn on "Developer mode" (top right).
+4. Click "Load unpacked" and select the Auto_Klik2027 folder.
 
-Jak začít během 10 sekund:
-1. Otevřete stránku a klikněte na ikonu Auto Clicker.
-2. Klikněte na "+ Vybrat cíle" (nebo stiskněte Alt+Shift+P).
-3. Na stránce můžete postupně naklikat kolik chcete tlačítek,
-   zobrazí se u nich čísla 1, 2, 3… Na konci klikněte na "Hotovo" (nebo ESC).
-4. Nastavte pauzu a klikněte na "Spustit" (Alt+Shift+S).
+Quick start in 10 seconds:
+1. Open any web page and click the Auto Clicker extension icon.
+2. Click "+ Pick targets" (or press Alt+Shift+P).
+3. Click as many buttons on the page as you want — numbered pins (1, 2, 3...)
+   appear directly on the page. Click "Done" (or press ESC / Enter) to save.
+4. Choose your click interval and click "Start" (Alt+Shift+S).
 
-Novinky ve verzi 3.4:
-- Zjednodušeno na 3 přehledné záložky: Klikání · Cíle · Nastavení
-  (odstraněn zbytečný režim Chytrý i Posouvání stránky / Scroll)
-- Přehledná volba Opakování seznamu a Odpočet před spuštěním (3 s / 5 s / 10 s)
-  s plovoucím odpočtem přímo nad stránkou
-- Bezpečnostní pojistka v Nastavení:
-  - okamžité zastavení klikání při pohnutí myší
-  - zastavení odpočtu i klikání klávesou ESC
-- Vylepšený Mini-HUD na stránce (zobrazuje odpočet i zbývající kliky / čas / kola)
-- Uhlazený vzhled karet pro světlý i tmavý režim
+Highlights in v3.5:
+- Full English UI by default, plus instant language switching in Settings:
+  English, Español, Deutsch, and Čeština (both popup & on-page controls)
+- Clean 3-tab layout: Click · Targets · Settings
+- Live in-place Target Editor: edit name, per-target delay, click button type
+  (Left / Double / Right / Middle), reorder, duplicate, test click, or replace on page
+- Start Countdown (Now / 3 s / 5 s / 10 s) with on-page countdown overlay
+- Safety Guards in Settings: instant stop on mouse movement & ESC key cancel
+- Draggable on-page Mini-HUD with live CPS, clicks, countdown & remaining quota
+- 100% local execution — no external servers, no ads, no tracking
 
-Klávesové zkratky:
-- Spustit / Zastavit: Alt+Shift+S (nebo ESC, pokud je zapnuto)
-- Výběr více cílů (start / konec): Alt+Shift+P (ESC / Enter uloží, Ctrl+Z vrátí poslední)
-- Pozastavit / Pokračovat: Alt+Shift+X
-- Plovoucí Mini-HUD: Alt+Shift+H
+Keyboard Shortcuts:
+- Start / Stop: Alt+Shift+S (or ESC if enabled)
+- Pick Targets (start / finish): Alt+Shift+P (ESC / Enter saves, Ctrl+Z undoes last)
+- Pause / Resume: Alt+Shift+X
+- Floating Mini-HUD: Alt+Shift+H
 
-100 % lokální běh, bez serverů, bez reklam a bez sledování.
+2027 · by Binop · https://ko-fi.com/binop

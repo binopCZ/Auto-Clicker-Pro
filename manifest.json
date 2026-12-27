@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Auto Clicker",
-  "version": "3.4.0",
-  "description": "Jednoduchý a 100% lokální auto-clicker pro Chrome: výběr více cílů, úprava a test kliku, odpočet startu, bezpečnostní pojistka, Mini-HUD a profily.",
+  "version": "3.5.0",
+  "description": "Fast, 100% local Chrome auto-clicker with multi-target picking, live target editor, start countdown, safety mouse-stop, Mini-HUD, and EN/ES/DE/CS languages.",
   "permissions": [
     "activeTab",
     "storage",
@@ -17,25 +17,25 @@
       "suggested_key": {
         "default": "Alt+Shift+S"
       },
-      "description": "Spustit nebo zastavit automatické klikání"
+      "description": "Start or stop auto clicking"
     },
     "pick-target": {
       "suggested_key": {
         "default": "Alt+Shift+P"
       },
-      "description": "Spustit / ukončit výběr cílů na stránce"
+      "description": "Start / finish picking targets on the page"
     },
     "toggle-pause": {
       "suggested_key": {
         "default": "Alt+Shift+X"
       },
-      "description": "Pozastavit nebo obnovit klikání"
+      "description": "Pause or resume clicking"
     },
     "toggle-hud": {
       "suggested_key": {
         "default": "Alt+Shift+H"
       },
-      "description": "Zobrazit nebo skrýt plovoucí Mini-HUD"
+      "description": "Show or hide floating Mini-HUD"
     }
   },
   "background": {
@@ -45,7 +45,7 @@
     "default_path": "popup.html?view=sidepanel"
   },
   "action": {
-    "default_title": "Auto Clicker v3.4",
+    "default_title": "Auto Clicker v3.5",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -65,6 +65,7 @@
       ],
       "js": [
         "shared.js",
+        "i18n.js",
         "content.js"
       ],
       "run_at": "document_idle"

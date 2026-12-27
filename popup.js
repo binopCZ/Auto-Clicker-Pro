@@ -1,5 +1,6 @@
-/* Auto Clicker v3.4 — Popup & Side Panel Controller */
+/* Auto Clicker v3.5 — Popup & Side Panel Controller */
 const S = globalThis.ACShared;
+const I18N = globalThis.ACI18n;
 
 let cfg = S.createDefaultConfig();
 let lastSavedJson = '';
@@ -25,6 +26,11 @@ let runtime = {
 };
 
 const el = (id) => document.getElementById(id);
+const curLang = () => (I18N ? I18N.normLang(cfg.lang) : 'en');
+const tr = (key, vars = null) => (I18N ? I18N.t(curLang(), key, vars) : key);
+const trp = (n, k1, kf, km, vars = {}) =>
+  I18N ? I18N.tp(curLang(), n, k1, kf, km, vars) : String(n);
+
 const isSidePanel = new URLSearchParams(location.search).get('view') === 'sidepanel';
 if (isSidePanel) {
   document.body.classList.add('sidepanel');
@@ -68,16 +74,12 @@ function showError(msg) {
 }
 
 function formatTabError(res, fallback) {
-  if (!res) return fallback || 'Nepodařilo se spojit se stránkou. Zkus stránku obnovit (F5).';
-  if (res.error === 'restricted') return 'Na této systémové stránce prohlížeče nelze klikat.';
-  if (res.error === 'file-restricted') {
-    return 'Pro lokální soubory (file://) povol „Přístup k adresám URL souborů“ v chrome://extensions.';
-  }
-  if (res.error === 'no-tab') return 'Nenalezen žádný aktivní list prohlížeče.';
-  if (res.error === 'inject-failed') {
-    return 'Nepodařilo se připojit ke stránce. Obnov stránku (F5) a zkus to znovu.';
-  }
-  return fallback || 'Akce se nezdařila.';
+  if (!res) return fallback || tr('errConnectFallback');
+  if (res.error === 'restricted') return tr('errRestricted');
+  if (res.error === 'file-restricted') return tr('errFileRestricted');
+  if (res.error === 'no-tab') return tr('errNoTab');
+  if (res.error === 'inject-failed') return tr('errInjectFailed');
+  return fallback || tr('errActionFailed');
 }
 
 function resetTwoTapButton(btn, key, originalLabel) {
@@ -87,6 +89,32 @@ function resetTwoTapButton(btn, key, originalLabel) {
   }
   btn.classList.remove('confirming');
   btn.textContent = originalLabel;
+}
+
+function applyStaticTranslations() {
+  const lang = curLang();
+  document.documentElement.lang = lang;
+  document.title = tr('appTitle');
+
+  document.querySelectorAll('[data-i18n]').forEach((node) => {
+    node.textContent = tr(node.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach((node) => {
+    node.title = tr(node.dataset.i18nTitle);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((node) => {
+    node.placeholder = tr(node.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll('.presets button[data-cps]').forEach((b) => {
+    b.title = tr('presetTitle', { cps: b.dataset.cps });
+  });
+
+  ['3', '5', '10'].forEach((n) => {
+    const cyOpt = el('cycles-select')?.querySelector(`option[value="${n}"]`);
+    if (cyOpt) cyOpt.textContent = tr('cyclesN', { n });
+    const cdOpt = el('countdown-select')?.querySelector(`option[value="${n}"]`);
+    if (cdOpt) cdOpt.textContent = tr('countdownN', { n });
+  });
 }
 
 // --- SVG Sparkline & Gaussian Bell Curve ---
@@ -169,13 +197,13 @@ function renderBellCurve(jitterMs, jitterType) {
   area.setAttribute('d', `${d} L ${W - 2} ${H} L 2 ${H} Z`);
 }
 
-const BUTTON_TYPE_LABELS = {
-  default: 'Podle profilu',
-  left: 'Levé tlačítko',
-  double: 'Dvojklik',
-  right: 'Pravé tlačítko',
-  middle: 'Kolečko',
-};
+function buttonTypeLabel(btn) {
+  if (btn === 'left') return tr('btnLeft');
+  if (btn === 'double') return tr('btnDouble');
+  if (btn === 'right') return tr('btnRight');
+  if (btn === 'middle') return tr('btnMiddle');
+  return tr('btnDefault');
+}
 
 function renderTargetMeta(metaRow, target, profile) {
   metaRow.innerHTML = '';
@@ -184,21 +212,21 @@ function renderTargetMeta(metaRow, target, profile) {
   if (btn !== 'default') {
     const btnBadge = document.createElement('span');
     btnBadge.className = 'friendly-badge cyan';
-    btnBadge.textContent = BUTTON_TYPE_LABELS[btn] || btn;
+    btnBadge.textContent = buttonTypeLabel(btn);
     metaRow.appendChild(btnBadge);
   }
 
   const timeBadge = document.createElement('span');
   timeBadge.className = 'friendly-badge' + (target.useCustomInterval ? ' accent' : '');
   timeBadge.textContent = target.useCustomInterval
-    ? `Vlastní ${target.intervalMs} ms`
-    : `Hlavní čas (${profile.intervalMs} ms)`;
+    ? tr('metaCustomTime', { ms: target.intervalMs })
+    : tr('metaMainTime', { ms: profile.intervalMs });
   metaRow.appendChild(timeBadge);
 
   if (target.inShadow) {
     const shBadge = document.createElement('span');
     shBadge.className = 'friendly-badge cyan';
-    shBadge.textContent = 'Vnořený prvek';
+    shBadge.textContent = tr('metaShadow');
     metaRow.appendChild(shBadge);
   }
 
@@ -206,8 +234,8 @@ function renderTargetMeta(metaRow, target, profile) {
   if (fbCount > 0) {
     const fbBadge = document.createElement('span');
     fbBadge.className = 'friendly-badge';
-    fbBadge.textContent = `${fbCount} ${S.pluralCz(fbCount, 'záloha', 'zálohy', 'záloh')}`;
-    fbBadge.title = 'Počet záložních způsobů, jak tlačítko najít, když se stránka změní';
+    fbBadge.textContent = trp(fbCount, 'metaBackupOne', 'metaBackupFew', 'metaBackupMany');
+    fbBadge.title = tr('metaBackupTitle');
     metaRow.appendChild(fbBadge);
   }
 }
@@ -224,19 +252,23 @@ function renderTargets(profile) {
 
   const stability = S.getOverallStability(targets);
   const badge = el('stability-badge');
-  const labelWord = stability >= 85 ? 'Spolehlivé' : stability >= 65 ? 'Dobré' : 'Křehké';
+  const labelWord =
+    stability >= 85
+      ? tr('stabilityGood')
+      : stability >= 65
+      ? tr('stabilityMid')
+      : tr('stabilityLow');
   badge.textContent = `${labelWord} · ${stability} %`;
   badge.classList.toggle('warn', stability < 70);
 
   const clearBtn = el('clear-targets-btn');
   clearBtn.hidden = targets.length < 2;
-  if (clearBtn.hidden) resetTwoTapButton(clearBtn, 'targets', 'Smazat vše');
+  if (clearBtn.hidden) resetTwoTapButton(clearBtn, 'targets', tr('clearAll'));
 
   if (!targets.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent =
-      'Zatím nemáš vybrané žádné tlačítko. Klikni dole na „+ Vybrat cíle na stránce“ — můžeš naklikat více cílů najednou!';
+    empty.textContent = tr('emptyTargets');
     list.appendChild(empty);
     return;
   }
@@ -265,7 +297,7 @@ function renderTargets(profile) {
     cb.type = 'checkbox';
     cb.checked = Boolean(t.enabled);
     cb.style.accentColor = 'var(--accent)';
-    cb.title = 'Zapnout nebo vypnout tento cíl';
+    cb.title = tr('toggleTargetTitle');
     cb.addEventListener('change', async () => {
       t.enabled = cb.checked;
       await save();
@@ -278,7 +310,7 @@ function renderTargets(profile) {
     const name = document.createElement('div');
     name.className = 'target-name';
     name.textContent = t.label;
-    name.title = isEditing ? 'Zavřít úpravy' : 'Klikni pro úpravu tohoto cíle';
+    name.title = isEditing ? tr('closeEditTitle') : tr('openEditTitle');
     name.addEventListener('click', () => {
       editingTargetId = isEditing ? null : t.id;
       render();
@@ -307,9 +339,7 @@ function renderTargets(profile) {
     msInput.min = 20;
     msInput.max = 10000;
     msInput.value = t.useCustomInterval ? t.intervalMs : profile.intervalMs;
-    msInput.title = t.useCustomInterval
-      ? 'Vlastní pauza po tomto kroku (vymaž pole pro návrat na hlavní pauzu)'
-      : 'Pauza po tomto kroku (dědí hlavní pauzu)';
+    msInput.title = t.useCustomInterval ? tr('delayCustomTitle') : tr('delayMainTitle');
 
     let editorDelayInput = null;
     let editorResetBtn = null;
@@ -351,7 +381,7 @@ function renderTargets(profile) {
     const locateBtn = document.createElement('button');
     locateBtn.type = 'button';
     locateBtn.className = 'mini-icon-btn';
-    locateBtn.title = 'Ukázat na stránce';
+    locateBtn.title = tr('locateTitle');
     locateBtn.innerHTML =
       '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
     locateBtn.addEventListener('click', () => {
@@ -360,7 +390,7 @@ function renderTargets(profile) {
         { type: 'AC_TO_TAB', payload: { type: 'AC_HIGHLIGHT_TARGET', target: t } },
         (res) => {
           void chrome.runtime.lastError;
-          if (!res || !res.ok) showError(formatTabError(res, 'Tlačítko nebylo nalezeno.'));
+          if (!res || !res.ok) showError(formatTabError(res, tr('errLocate')));
         }
       );
     });
@@ -368,7 +398,7 @@ function renderTargets(profile) {
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'mini-icon-btn' + (isEditing ? ' active' : '');
-    editBtn.title = isEditing ? 'Zavřít úpravy' : 'Upravit cíl';
+    editBtn.title = isEditing ? tr('closeEditTitle') : tr('editBtnTitle');
     editBtn.textContent = '✎';
     editBtn.addEventListener('click', () => {
       editingTargetId = isEditing ? null : t.id;
@@ -385,7 +415,7 @@ function renderTargets(profile) {
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'mini-icon-btn del';
-    delBtn.title = 'Odebrat cíl';
+    delBtn.title = tr('delTargetTitle');
     delBtn.textContent = '×';
     delBtn.addEventListener('click', async () => {
       if (editingTargetId === t.id) editingTargetId = null;
@@ -406,23 +436,23 @@ function renderTargets(profile) {
       const nameField = document.createElement('div');
       nameField.className = 'editor-field';
       const nameLbl = document.createElement('label');
-      nameLbl.textContent = 'Název tlačítka';
+      nameLbl.textContent = tr('editorNameLabel');
       const nameInput = document.createElement('input');
       nameInput.type = 'text';
       nameInput.className = 'editor-name-input';
       nameInput.maxLength = 48;
-      nameInput.placeholder = 'Název tlačítka (např. Koupit)';
+      nameInput.placeholder = tr('editorNamePlaceholder');
       nameInput.value = t.label;
 
       nameInput.addEventListener('input', async () => {
         const clean = nameInput.value.trim().slice(0, 48);
-        t.label = clean || 'Tlačítko';
-        name.textContent = clean ? t.label : 'Bez názvu';
+        t.label = clean || tr('fallbackTargetName');
+        name.textContent = clean ? t.label : tr('unnamedTarget');
         await save();
       });
       nameInput.addEventListener('change', async () => {
         if (!nameInput.value.trim()) {
-          t.label = 'Tlačítko';
+          t.label = tr('fallbackTargetName');
           nameInput.value = t.label;
           name.textContent = t.label;
           await save();
@@ -444,7 +474,7 @@ function renderTargets(profile) {
       const delayField = document.createElement('div');
       delayField.className = 'editor-field';
       const delayLbl = document.createElement('label');
-      delayLbl.textContent = 'Pauza po kliku (ms)';
+      delayLbl.textContent = tr('editorDelayLabel');
       const delayWrap = document.createElement('div');
       delayWrap.className = 'editor-delay-wrap';
 
@@ -458,8 +488,8 @@ function renderTargets(profile) {
       editorResetBtn = document.createElement('button');
       editorResetBtn.type = 'button';
       editorResetBtn.className = 'editor-reset-btn';
-      editorResetBtn.textContent = 'Výchozí';
-      editorResetBtn.title = 'Vrátit hlavní pauzu profilu';
+      editorResetBtn.textContent = tr('editorDefaultBtn');
+      editorResetBtn.title = tr('editorDefaultTitle');
       editorResetBtn.hidden = !t.useCustomInterval;
 
       editorDelayInput.addEventListener('input', async () => {
@@ -511,19 +541,13 @@ function renderTargets(profile) {
       const btnField = document.createElement('div');
       btnField.className = 'editor-field';
       const btnLbl = document.createElement('label');
-      btnLbl.textContent = 'Typ kliknutí';
+      btnLbl.textContent = tr('editorButtonLabel');
       const btnSel = document.createElement('select');
       btnSel.className = 'editor-button-select';
-      [
-        ['default', 'Podle profilu'],
-        ['left', 'Levé tlačítko'],
-        ['double', 'Dvojklik'],
-        ['right', 'Pravé tlačítko'],
-        ['middle', 'Kolečko'],
-      ].forEach(([val, lbl]) => {
+      ['default', 'left', 'double', 'right', 'middle'].forEach((val) => {
         const opt = document.createElement('option');
         opt.value = val;
-        opt.textContent = lbl;
+        opt.textContent = buttonTypeLabel(val);
         if ((t.button || 'default') === val) opt.selected = true;
         btnSel.appendChild(opt);
       });
@@ -543,7 +567,7 @@ function renderTargets(profile) {
       const upBtn = document.createElement('button');
       upBtn.type = 'button';
       upBtn.className = 'editor-act-btn';
-      upBtn.title = 'Posunout výš';
+      upBtn.title = tr('moveUpTitle');
       upBtn.textContent = '↑';
       upBtn.disabled = i === 0;
       upBtn.addEventListener('click', async () => {
@@ -557,7 +581,7 @@ function renderTargets(profile) {
       const downBtn = document.createElement('button');
       downBtn.type = 'button';
       downBtn.className = 'editor-act-btn';
-      downBtn.title = 'Posunout níž';
+      downBtn.title = tr('moveDownTitle');
       downBtn.textContent = '↓';
       downBtn.disabled = i === targets.length - 1;
       downBtn.addEventListener('click', async () => {
@@ -571,13 +595,13 @@ function renderTargets(profile) {
       const dupBtn = document.createElement('button');
       dupBtn.type = 'button';
       dupBtn.className = 'editor-act-btn';
-      dupBtn.title = 'Vytvořit kopii tohoto cíle';
-      dupBtn.textContent = '⧉ Kopie';
+      dupBtn.title = tr('dupBtnTitle');
+      dupBtn.textContent = tr('dupBtn');
       dupBtn.addEventListener('click', async () => {
         const copy = S.normalizeTarget({
           ...t,
           id: undefined,
-          label: `${t.label} (kopie)`.slice(0, 48),
+          label: `${t.label} ${tr('copySuffix')}`.slice(0, 48),
         });
         profile.targets.splice(i + 1, 0, copy);
         editingTargetId = copy.id;
@@ -588,8 +612,8 @@ function renderTargets(profile) {
       const testBtn = document.createElement('button');
       testBtn.type = 'button';
       testBtn.className = 'editor-act-btn cyan';
-      testBtn.title = 'Zkušebně jednou klikne na stránce';
-      testBtn.textContent = '⚡ Zkusit klik';
+      testBtn.title = tr('testClickTitle');
+      testBtn.textContent = tr('testClickBtn');
       testBtn.addEventListener('click', () => {
         showError('');
         chrome.runtime.sendMessage(
@@ -597,11 +621,11 @@ function renderTargets(profile) {
           (res) => {
             void chrome.runtime.lastError;
             if (!res || !res.ok || !res.clicked) {
-              showError(formatTabError(res, 'Tlačítko se nepodařilo najít ani kliknout.'));
+              showError(formatTabError(res, tr('errTestClick')));
               return;
             }
             const prev = testBtn.textContent;
-            testBtn.textContent = '✓ Kliknuto';
+            testBtn.textContent = tr('testClickDone');
             setTimeout(() => {
               if (testBtn.isConnected) testBtn.textContent = prev;
             }, 1400);
@@ -612,8 +636,8 @@ function renderTargets(profile) {
       const replaceBtn = document.createElement('button');
       replaceBtn.type = 'button';
       replaceBtn.className = 'editor-act-btn';
-      replaceBtn.title = 'Vyber jiné tlačítko přímo na stránce';
-      replaceBtn.textContent = '🔄 Změnit na stránce';
+      replaceBtn.title = tr('replaceBtnTitle');
+      replaceBtn.textContent = tr('replaceBtn');
       replaceBtn.addEventListener('click', () => {
         triggerPick({ replaceTargetId: t.id, replaceLabel: t.label });
       });
@@ -621,8 +645,8 @@ function renderTargets(profile) {
       const doneBtn = document.createElement('button');
       doneBtn.type = 'button';
       doneBtn.className = 'editor-act-btn done';
-      doneBtn.title = 'Uložit a zavřít úpravy';
-      doneBtn.textContent = '✓ Hotovo';
+      doneBtn.title = tr('doneBtnTitle');
+      doneBtn.textContent = tr('doneBtn');
       doneBtn.addEventListener('click', () => {
         editingTargetId = null;
         render();
@@ -661,8 +685,8 @@ function renderProfiles(profile) {
   el('profile-chip-name').textContent = profile.name;
   chip.classList.toggle('matched', matchedByUrl);
   chip.title = matchedByUrl
-    ? `Profil „${profile.name}“ automaticky vybrán podle adresy stránky`
-    : `Aktivní profil: ${profile.name}`;
+    ? tr('profileChipMatched', { name: profile.name })
+    : tr('profileChipActive', { name: profile.name });
   el('prof-del-btn').disabled = cfg.profiles.length <= 1;
 }
 
@@ -685,21 +709,21 @@ function renderStatusOnly() {
 
   if (runtime.recording) {
     pill.classList.add('recording');
-    txt.textContent = 'Nahrávám';
+    txt.textContent = tr('statusRecording');
   } else if (runtime.pickerActive) {
     pill.classList.add('picking');
-    txt.textContent = 'Vybírám cíle';
+    txt.textContent = tr('statusPicking');
   } else if (isCountdown) {
     pill.classList.add('countdown');
-    txt.textContent = `Za ${runtime.countdownLeft || 1} s…`;
+    txt.textContent = tr('statusCountdown', { s: runtime.countdownLeft || 1 });
   } else if (runtime.running && runtime.paused) {
     pill.classList.add('paused');
-    txt.textContent = 'Pozastaveno';
+    txt.textContent = tr('statusPaused');
   } else if (runtime.running) {
     pill.classList.add('running');
-    txt.textContent = 'Klikám';
+    txt.textContent = tr('statusRunning');
   } else {
-    txt.textContent = 'Připraveno';
+    txt.textContent = tr('statusReady');
   }
 
   const profile = getProfile();
@@ -712,7 +736,11 @@ function renderStatusOnly() {
   el('drift-value').textContent = Number(runtime.driftMs || 0).toFixed(1);
 
   btn.classList.toggle('running', runtime.running);
-  toggleLbl.textContent = isCountdown ? 'Zrušit odpočet' : runtime.running ? 'Zastavit' : 'Spustit';
+  toggleLbl.textContent = isCountdown
+    ? tr('cancelCountdownBtn')
+    : runtime.running
+    ? tr('stopBtn')
+    : tr('startBtn');
   toggleKbd.textContent = 'Alt+Shift+S';
 
   pauseBtn.hidden = !runtime.running || isCountdown;
@@ -739,6 +767,9 @@ function setSelectOrAddOption(sel, valueStr, formatLabel) {
 
 function render() {
   document.documentElement.setAttribute('data-theme', cfg.theme || 'dark');
+  applyStaticTranslations();
+  el('lang-select').value = curLang();
+
   const resolved = S.resolveActiveProfile(cfg, activeUrl);
   const profile = resolved.profile;
   matchedByUrl = resolved.matchedByUrl;
@@ -775,10 +806,13 @@ function render() {
     const extra = enabledTargets.length > 2 ? ` +${enabledTargets.length - 2}` : '';
     const countText =
       enabledTargets.length === 0
-        ? `Cíle jsou vypnuté (${allTargets.length})`
+        ? tr('summaryDisabled', { count: allTargets.length })
         : enabledTargets.length === 1
-        ? `Cíl: ${names}`
-        : `${enabledTargets.length} ${S.pluralCz(enabledTargets.length, 'aktivní cíl', 'aktivní cíle', 'aktivních cílů')} (${names}${extra})`;
+        ? tr('summarySingle', { names })
+        : trp(enabledTargets.length, 'summaryMultiOne', 'summaryMultiFew', 'summaryMultiMany', {
+            names,
+            extra,
+          });
     el('targets-summary-text').textContent = countText;
   }
 
@@ -791,17 +825,21 @@ function render() {
   });
 
   const cyclesSel = el('cycles-select');
-  setSelectOrAddOption(cyclesSel, String(profile.maxCycles || 0), (v) => `${v}× za sebou`);
+  setSelectOrAddOption(cyclesSel, String(profile.maxCycles || 0), (v) =>
+    tr('cyclesN', { n: v })
+  );
   const isParallel = profile.mode === 'parallel';
   cyclesSel.disabled = isParallel;
   el('cycles-field').classList.toggle('dimmed', isParallel);
 
   const cdSel = el('countdown-select');
-  setSelectOrAddOption(cdSel, String(profile.countdownSec || 0), (v) => `Za ${v} s`);
+  setSelectOrAddOption(cdSel, String(profile.countdownSec || 0), (v) =>
+    tr('countdownN', { n: v })
+  );
 
   el('mode-explain').textContent = isParallel
-    ? 'Kliká každý cíl samostatně podle jeho času.'
-    : 'Kliká cíle jeden po druhém (1 → 2 → 3).';
+    ? tr('modeParExplain')
+    : tr('modeSeqExplain');
 
   renderBellCurve(profile.jitterMs, profile.jitterType);
   renderTargets(profile);
@@ -838,7 +876,7 @@ function triggerPick(options = {}) {
     (res) => {
       void chrome.runtime.lastError;
       if (!res || !res.ok) {
-        showError(formatTabError(res, 'Na této stránce nelze vybírat prvky.'));
+        showError(formatTabError(res, tr('errPick')));
         return;
       }
       runtime = { ...runtime, ...res };
@@ -855,7 +893,7 @@ function triggerRecord() {
     (res) => {
       void chrome.runtime.lastError;
       if (!res || !res.ok) {
-        showError(formatTabError(res, 'Na této stránce nelze nahrávat kroky.'));
+        showError(formatTabError(res, tr('errRecord')));
         return;
       }
       runtime = { ...runtime, ...res };
@@ -880,7 +918,7 @@ el('sidepanel-btn').addEventListener('click', () => {
         chrome.runtime.sendMessage({ type: 'AC_OPEN_SIDEPANEL' }, (res) => {
           void chrome.runtime.lastError;
           if (res && res.ok) window.close();
-          else showError('Boční panel se nepodařilo otevřít.');
+          else showError(tr('errSidepanelOpen'));
         });
       });
     return;
@@ -888,7 +926,7 @@ el('sidepanel-btn').addEventListener('click', () => {
   chrome.runtime.sendMessage({ type: 'AC_OPEN_SIDEPANEL' }, (res) => {
     void chrome.runtime.lastError;
     if (res && res.ok) window.close();
-    else showError('Boční panel není v tomto prohlížeči podporován.');
+    else showError(tr('errSidepanelUnsupported'));
   });
 });
 
@@ -957,7 +995,7 @@ el('hud-toggle-btn').addEventListener('click', () => {
         runtime = { ...runtime, ...res };
         renderStatusOnly();
       } else {
-        showError(formatTabError(res, 'Na této stránce nelze zobrazit Mini-HUD.'));
+        showError(formatTabError(res, tr('errHud')));
       }
     }
   );
@@ -977,15 +1015,29 @@ el('clear-targets-btn').addEventListener('click', async () => {
   const btn = el('clear-targets-btn');
   if (!btn.classList.contains('confirming')) {
     btn.classList.add('confirming');
-    btn.textContent = 'Opravdu?';
+    btn.textContent = tr('confirmSure');
     confirmTimers.targets = setTimeout(() => {
-      resetTwoTapButton(btn, 'targets', 'Smazat vše');
+      resetTwoTapButton(btn, 'targets', tr('clearAll'));
     }, 3000);
     return;
   }
-  resetTwoTapButton(btn, 'targets', 'Smazat vše');
+  resetTwoTapButton(btn, 'targets', tr('clearAll'));
   editingTargetId = null;
   getProfile().targets = [];
+  await save();
+  render();
+});
+
+// Language switcher
+el('lang-select').addEventListener('change', async (e) => {
+  const nextLang = I18N ? I18N.normLang(e.target.value) : 'en';
+  cfg.lang = nextLang;
+  if (I18N && cfg.profiles && cfg.profiles[0] && cfg.profiles[0].id === 'default') {
+    const defNames = Object.values(I18N.DEFAULT_PROFILE_NAMES);
+    if (defNames.includes(cfg.profiles[0].name)) {
+      cfg.profiles[0].name = I18N.DEFAULT_PROFILE_NAMES[nextLang] || 'Default';
+    }
+  }
   await save();
   render();
 });
@@ -1004,7 +1056,7 @@ el('profile-select').addEventListener('change', async (e) => {
 });
 
 el('profile-name').addEventListener('input', async (e) => {
-  getProfile().name = e.target.value.slice(0, 32) || 'Profil';
+  getProfile().name = e.target.value.slice(0, 32) || tr('profDefaultName');
   el('profile-chip-name').textContent = getProfile().name;
   await save();
 });
@@ -1032,7 +1084,7 @@ el('prof-add-btn').addEventListener('click', async () => {
     }
   } catch (_) {}
   const p = S.createProfile({
-    name: `Profil ${cfg.profiles.length + 1}`,
+    name: tr('profNewName', { n: cfg.profiles.length + 1 }),
     urlPattern: host,
   });
   cfg.profiles.push(p);
@@ -1046,7 +1098,7 @@ el('prof-dup-btn').addEventListener('click', async () => {
   const copy = S.createProfile({
     ...JSON.parse(JSON.stringify(cur)),
     id: undefined,
-    name: `${cur.name} (kopie)`.slice(0, 32),
+    name: `${cur.name} ${tr('copySuffix')}`.slice(0, 32),
   });
   cfg.profiles.push(copy);
   cfg.activeProfileId = copy.id;
@@ -1059,13 +1111,13 @@ el('prof-del-btn').addEventListener('click', async () => {
   const btn = el('prof-del-btn');
   if (!btn.classList.contains('confirming')) {
     btn.classList.add('confirming');
-    btn.textContent = 'Opravdu?';
+    btn.textContent = tr('confirmSure');
     confirmTimers.profile = setTimeout(() => {
-      resetTwoTapButton(btn, 'profile', 'Smazat');
+      resetTwoTapButton(btn, 'profile', tr('profDel'));
     }, 3000);
     return;
   }
-  resetTwoTapButton(btn, 'profile', 'Smazat');
+  resetTwoTapButton(btn, 'profile', tr('profDel'));
   const cur = getProfile();
   cfg.profiles = cfg.profiles.filter((p) => p.id !== cur.id);
   cfg.activeProfileId = cfg.profiles[0].id;
@@ -1134,7 +1186,7 @@ el('export-btn').addEventListener('click', () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `auto-clicker-zaloha-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `${tr('exportFilename')}-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
 });
@@ -1150,7 +1202,7 @@ el('import-file').addEventListener('change', async (e) => {
     render();
     showError('');
   } catch (_) {
-    showError('Soubor zálohy není platný JSON.');
+    showError(tr('errInvalidJson'));
   }
   e.target.value = '';
 });
@@ -1163,12 +1215,12 @@ el('toggle-btn').addEventListener('click', () => {
     (res) => {
       void chrome.runtime.lastError;
       if (res && res.error === 'no-targets') {
-        showError('Nejdřív vyber alespoň jedno tlačítko, na které se má klikat.');
+        showError(tr('errNoTargets'));
         switchTab('targets');
         return;
       }
       if (!res || !res.ok) {
-        showError(formatTabError(res, 'Na této stránce nelze klikat.'));
+        showError(formatTabError(res, tr('errCannotClick')));
         return;
       }
       runtime = { ...runtime, ...res };

@@ -1,12 +1,12 @@
-/* Auto Clicker v3.1 — Manifest V3 Service Worker */
-importScripts('shared.js');
+/* Auto Clicker v3.5 — Manifest V3 Service Worker */
+importScripts('shared.js', 'i18n.js');
 
 const S = globalThis.ACShared;
 
 async function ensureConfig() {
   const saved = await chrome.storage.local.get(['acConfig']);
   const cfg = S.migrateConfig(saved.acConfig);
-  if (!saved.acConfig || saved.acConfig.version !== 3) {
+  if (!saved.acConfig || saved.acConfig.version !== 3 || !saved.acConfig.lang) {
     await chrome.storage.local.set({ acConfig: cfg });
   }
   return cfg;
@@ -21,7 +21,7 @@ chrome.runtime.onInstalled.addListener(async () => {
       chrome.scripting
         .executeScript({
           target: { tabId: tab.id },
-          files: ['shared.js', 'content.js'],
+          files: ['shared.js', 'i18n.js', 'content.js'],
         })
         .catch(() => {});
     }
@@ -103,7 +103,7 @@ async function sendToActiveTab(message) {
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        files: ['shared.js', 'content.js'],
+        files: ['shared.js', 'i18n.js', 'content.js'],
       });
       const res = await chrome.tabs.sendMessage(tab.id, message);
       return attachMeta(res);
