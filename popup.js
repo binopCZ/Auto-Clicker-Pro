@@ -954,6 +954,9 @@ el('interval-input').addEventListener('change', async (e) => {
 document.querySelectorAll('.presets button').forEach((btn) => {
   btn.addEventListener('click', async () => {
     getProfile().intervalMs = Number(btn.dataset.ms);
+    if (btn.dataset.jitter !== undefined) {
+      getProfile().jitterMs = Number(btn.dataset.jitter);
+    }
     await save();
     render();
   });
