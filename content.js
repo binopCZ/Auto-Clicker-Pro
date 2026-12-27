@@ -1,4 +1,4 @@
-/* Auto Clicker v3.4 — Content Engine, Multi-Target Picker, Recorder, Safety Guards & Mini-HUD */
+/* Auto Clicker v4.0 — Content Engine, Multi-Target Picker, Recorder, Safety Guards & Mini-HUD */
 (() => {
   if (typeof window.__acV3Alive === 'function') {
     try {
