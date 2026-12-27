@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Auto Clicker v4.0</title>
+  <title>Auto Clicker v4.0.2</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -126,10 +126,11 @@
           </div>
           <div class="interval-controls">
             <div class="input-suffix">
-              <input id="interval-input" type="number" min="20" max="10000" step="10" value="100" />
+              <input id="interval-input" type="number" min="10" max="10000" step="1" value="50" />
               <span>ms</span>
             </div>
             <div class="presets">
+              <button type="button" data-ms="10" data-cps="100" data-jitter="0" title="100 clicks per second; fixed interval">10</button>
               <button type="button" data-ms="50" data-cps="20" title="20 clicks per second">50</button>
               <button type="button" data-ms="100" data-cps="10" title="10 clicks per second">100</button>
               <button type="button" data-ms="250" data-cps="4" title="4 clicks per second">250</button>
