@@ -183,7 +183,7 @@
       errRestricted: 'Clicking is not allowed on browser system pages.',
       errFileRestricted: 'For local files (file://), enable “Allow access to file URLs” in chrome://extensions.',
       errNoTab: 'No active browser tab found.',
-      errActiveTabRequired: 'To use this tab, click the Auto Clicker toolbar icon or press its keyboard shortcut, then try again.'
+      errActiveTabRequired: 'To use this tab, click the Auto Clicker toolbar icon or press its keyboard shortcut, then try again.',
       errInjectFailed: 'Could not attach to the page. Refresh the page (F5) and try again.',
       errActionFailed: 'Action failed.',
       errPick: 'Cannot pick elements on this page.',
@@ -414,7 +414,7 @@
       errRestricted: 'No se puede hacer clic en páginas del sistema del navegador.',
       errFileRestricted: 'Para archivos locales (file://), activa «Permitir acceso a URL de archivo» en chrome://extensions.',
       errNoTab: 'No se encontró ninguna pestaña activa.',
-      errActiveTabRequired: 'Para usar esta pestaña, haz clic en el icono de Auto Clicker o usa su atajo de teclado y vuelve a intentarlo.'
+      errActiveTabRequired: 'Para usar esta pestaña, haz clic en el icono de Auto Clicker o usa su atajo de teclado y vuelve a intentarlo.',
       errInjectFailed: 'No se pudo conectar con la página. Recarga (F5) e inténtalo de nuevo.',
       errActionFailed: 'La acción falló.',
       errPick: 'No se pueden seleccionar elementos en esta página.',
@@ -644,7 +644,7 @@
       errRestricted: 'Auf Systemseiten des Browsers kann nicht geklickt werden.',
       errFileRestricted: 'Für lokale Dateien (file://) bitte „Zugriff auf Datei-URLs zulassen“ unter chrome://extensions aktivieren.',
       errNoTab: 'Kein aktiver Browser-Tab gefunden.',
-      errActiveTabRequired: 'Um diesen Tab zu verwenden, klicke auf das Auto-Clicker-Symbol oder nutze die Tastenkombination und versuche es erneut.'
+      errActiveTabRequired: 'Um diesen Tab zu verwenden, klicke auf das Auto-Clicker-Symbol oder nutze die Tastenkombination und versuche es erneut.',
       errInjectFailed: 'Verbindung zur Seite fehlgeschlagen. Seite neu laden (F5) und erneut versuchen.',
       errActionFailed: 'Aktion fehlgeschlagen.',
       errPick: 'Auf dieser Seite können keine Elemente gewählt werden.',
@@ -875,7 +875,7 @@
       errRestricted: 'Na této systémové stránce prohlížeče nelze klikat.',
       errFileRestricted: 'Pro lokální soubory (file://) povol „Přístup k adresám URL souborů“ v chrome://extensions.',
       errNoTab: 'Nenalezen žádný aktivní list prohlížeče.',
-      errActiveTabRequired: 'Nejdřív klikni na ikonu Auto Clickeru na liště nebo použij jeho klávesovou zkratku a potom to zkus znovu.'
+      errActiveTabRequired: 'Nejdřív klikni na ikonu Auto Clickeru na liště nebo použij jeho klávesovou zkratku a potom to zkus znovu.',
       errInjectFailed: 'Nepodařilo se připojit ke stránce. Obnov stránku (F5) a zkus to znovu.',
       errActionFailed: 'Akce se nezdařila.',
       errPick: 'Na této stránce nelze vybírat prvky.',
