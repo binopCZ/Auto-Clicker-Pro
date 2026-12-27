@@ -1,7 +1,20 @@
-/* Auto Clicker v3.0 — Smart Content Engine, Auto-Heal Picker, Recorder & Mini-HUD */
+/* Auto Clicker v3.1 — Smart Content Engine, Auto-Heal Picker, Recorder & Mini-HUD */
 (() => {
-  if (window.__acV3Loaded) return;
-  window.__acV3Loaded = true;
+  if (typeof window.__acV3Alive === 'function') {
+    try {
+      if (window.__acV3Alive()) return;
+    } catch (_) {}
+    try {
+      if (typeof window.__acV3Teardown === 'function') window.__acV3Teardown();
+    } catch (_) {}
+  }
+  window.__acV3Alive = () => {
+    try {
+      return Boolean(chrome && chrome.runtime && chrome.runtime.id);
+    } catch (_) {
+      return false;
+    }
+  };
 
   const S = globalThis.ACShared;
 
@@ -15,6 +28,7 @@
   let activeProfile = null;
 
   let totalClicks = 0;
+  let completedCycles = 0;
   let healTotal = 0;
   let sessionHeals = {};
   let activeStepIndex = -1;
@@ -71,7 +85,7 @@
       'right:20px',
       'padding:9px 14px',
       'border-radius:12px',
-      'background:rgba(11,15,23,0.92)',
+      'background:rgba(11,15,23,0.94)',
       'backdrop-filter:blur(14px)',
       '-webkit-backdrop-filter:blur(14px)',
       'color:#f1f5f9',
@@ -93,7 +107,7 @@
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(4px)';
       setTimeout(() => toast.remove(), 220);
-    }, 2200);
+    }, 2400);
   }
 
   function showRipple(x, y, color = '#10b981') {
@@ -128,7 +142,10 @@
     if (node.closest && (node.closest(`#${HUD_ID}`) || node.closest('[data-ac-overlay]'))) {
       return true;
     }
-    if (node.getAttribute && (node.getAttribute('data-ac-overlay') || node.getAttribute('data-ac-toast'))) {
+    if (
+      node.getAttribute &&
+      (node.getAttribute('data-ac-overlay') || node.getAttribute('data-ac-toast'))
+    ) {
       return true;
     }
     return false;
@@ -140,12 +157,63 @@
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return false;
     const style = window.getComputedStyle(el);
-    return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) !== 0;
+    return (
+      style.visibility !== 'hidden' &&
+      style.display !== 'none' &&
+      Number(style.opacity) !== 0
+    );
+  }
+
+  function getElementText(el) {
+    if (!el) return '';
+    return (
+      (typeof el.innerText === 'string' ? el.innerText : el.textContent) ||
+      el.value ||
+      (el.getAttribute && el.getAttribute('aria-label')) ||
+      (el.getAttribute && el.getAttribute('title')) ||
+      ''
+    )
+      .trim()
+      .replace(/\s+/g, ' ');
+  }
+
+  function promoteInteractiveTarget(el, exact = false) {
+    if (!el || exact || !el.closest) return el;
+    const tag = el.tagName ? el.tagName.toLowerCase() : '';
+    const innerTags = new Set([
+      'svg',
+      'path',
+      'circle',
+      'rect',
+      'line',
+      'polyline',
+      'polygon',
+      'g',
+      'use',
+      'span',
+      'i',
+      'b',
+      'strong',
+      'em',
+      'small',
+      'img',
+    ]);
+    if (!innerTags.has(tag)) return el;
+    const interactive = el.closest(
+      'button, a, [role="button"], [role="menuitem"], [role="tab"], label'
+    );
+    if (interactive && !isOwnOverlay(interactive)) {
+      return interactive;
+    }
+    return el;
   }
 
   function queryShadowChain(selector, root = document) {
     if (!selector) return null;
-    const parts = selector.split('>>>').map((p) => p.trim()).filter(Boolean);
+    const parts = selector
+      .split('>>>')
+      .map((p) => p.trim())
+      .filter(Boolean);
     if (!parts.length) return null;
     let ctx = root;
     for (let i = 0; i < parts.length; i++) {
@@ -204,7 +272,6 @@
   }
 
   function findByText(spec) {
-    // format: "tag::text" or just "text"
     if (!spec) return null;
     let tag = '*';
     let wanted = spec;
@@ -217,16 +284,15 @@
     if (!lower) return null;
 
     const candidates = document.querySelectorAll(
-      tag === '*' ? 'button,a,[role="button"],[role="menuitem"],input[type="submit"],label,span,div' : tag
+      tag === '*'
+        ? 'button,a,[role="button"],[role="menuitem"],input[type="submit"],label,span,div'
+        : tag
     );
     let fallbackMatch = null;
     for (let i = 0; i < candidates.length && i < 600; i++) {
       const el = candidates[i];
       if (isOwnOverlay(el) || !isVisible(el)) continue;
-      const txt = (el.innerText || el.value || el.getAttribute('aria-label') || '')
-        .trim()
-        .replace(/\s+/g, ' ')
-        .toLowerCase();
+      const txt = getElementText(el).toLowerCase();
       if (!txt) continue;
       if (txt === lower) return el;
       if (!fallbackMatch && txt.includes(lower) && txt.length < lower.length + 24) {
@@ -256,19 +322,16 @@
   function findElementSmart(target) {
     if (!target || !target.selector) return { el: null, healed: false, kind: null };
 
-    // Primary selector (supports Shadow DOM >>> chain)
     let el = queryShadowChain(target.selector);
     if (el && el.isConnected) {
       return { el, healed: false, kind: 'primary' };
     }
 
-    // Deep open shadow scan if marked shadow
     if (target.inShadow && !target.selector.includes('>>>')) {
       el = findInOpenShadows(target.selector);
       if (el) return { el, healed: true, kind: 'shadow' };
     }
 
-    // Auto-heal fallbacks
     const fallbacks = Array.isArray(target.fallbacks) ? target.fallbacks : [];
     for (const fb of fallbacks) {
       const hit = resolveFallback(fb);
@@ -315,7 +378,13 @@
     const parts = [];
     let cur = el;
     let guard = 0;
-    while (cur && cur.nodeType === 1 && cur !== root && cur !== document.documentElement && guard < 12) {
+    while (
+      cur &&
+      cur.nodeType === 1 &&
+      cur !== root &&
+      cur !== document.documentElement &&
+      guard < 12
+    ) {
       guard += 1;
       let part = cur.tagName.toLowerCase();
       if (cur.id) {
@@ -367,6 +436,22 @@
     return '/' + parts.join('/');
   }
 
+  function buildQuickPreview(el) {
+    const inShadow = Boolean(el.getRootNode && el.getRootNode() instanceof ShadowRoot);
+    let score = 55;
+    if (el.getAttribute && (el.getAttribute('data-testid') || el.getAttribute('data-test'))) {
+      score = 96;
+    } else if (el.id) {
+      score = 90;
+    } else if (el.getAttribute && el.getAttribute('aria-label')) {
+      score = 84;
+    } else if (getElementText(el)) {
+      score = 76;
+    }
+    if (inShadow) score -= 2;
+    return { inShadow, stability: score };
+  }
+
   function buildSmartTarget(el, customIntervalMs = 100) {
     const chain = [];
     let cur = el;
@@ -407,16 +492,7 @@
       if (s !== selector) fallbacks.push({ kind: 'aria', value: s });
     }
 
-    const rawText = (
-      el.innerText ||
-      el.value ||
-      el.getAttribute('aria-label') ||
-      el.getAttribute('title') ||
-      ''
-    )
-      .trim()
-      .replace(/\s+/g, ' ');
-
+    const rawText = getElementText(el);
     if (rawText && rawText.length >= 2 && rawText.length <= 36) {
       fallbacks.push({
         kind: 'text',
@@ -429,7 +505,10 @@
       fallbacks.push({ kind: 'xpath', value: xpath });
     }
 
-    const label = rawText.slice(0, 26) || el.getAttribute('name') || el.tagName.toLowerCase();
+    const label =
+      rawText.slice(0, 26) ||
+      (el.getAttribute && el.getAttribute('name')) ||
+      el.tagName.toLowerCase();
 
     return S.normalizeTarget({
       id: 't_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
@@ -438,6 +517,7 @@
       fallbacks,
       inShadow,
       intervalMs: customIntervalMs,
+      useCustomInterval: false,
       enabled: true,
       condition: 'visible',
       onMissing: 'skip',
@@ -447,8 +527,9 @@
   }
 
   // --- Click Execution ---
-  function performClick(el, profile) {
-    if (!isVisible(el)) return false;
+  function performClick(el, profile, forceVisibility = false) {
+    if (!el || !el.isConnected) return false;
+    if (!forceVisibility && !isVisible(el)) return false;
 
     const rect = el.getBoundingClientRect();
     let offsetX = 0;
@@ -494,12 +575,13 @@
       return false;
     }
 
-    if (profile.showRipple) showRipple(x, y, '#10b981');
+    if (profile.showRipple && rect.width > 0 && rect.height > 0) {
+      showRipple(x, y, '#10b981');
+    }
 
     const now = performance.now();
     totalClicks += 1;
     clickTimestamps.push(now);
-    // Keep only timestamps within last 3 seconds
     while (clickTimestamps.length && now - clickTimestamps[0] > 3000) {
       clickTimestamps.shift();
     }
@@ -515,9 +597,11 @@
     if (!clickTimestamps.length) return 0;
     const span = Math.max(0.4, (now - clickTimestamps[0]) / 1000);
     if (clickTimestamps.length === 1) {
-      return running && !paused ? Math.min(50, 1000 / Math.max(20, activeProfile ? activeProfile.intervalMs : 100)) : 0;
+      return running && !paused
+        ? Math.min(50, 1000 / Math.max(20, activeProfile ? activeProfile.intervalMs : 100))
+        : 0;
     }
-    return (clickTimestamps.length / span);
+    return clickTimestamps.length / span;
   }
 
   function getAvgDrift() {
@@ -537,29 +621,29 @@
     if (driftSamples.length > 20) driftSamples.shift();
   }
 
-  // Anti-drift monotonic sleep
-  function sleepUntil(targetTime, curToken) {
-    const wait = Math.max(0, targetTime - performance.now());
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        if (running && !paused && token === curToken) {
-          recordDrift(targetTime);
-          resolve(true);
-        } else {
-          resolve(false);
-        }
-      }, wait);
-    });
-  }
-
   function waitWhilePaused(curToken) {
     return new Promise((resolve) => {
       const check = () => {
         if (!running || token !== curToken) return resolve(false);
         if (!paused) return resolve(true);
-        setTimeout(check, 80);
+        setTimeout(check, 70);
       };
       check();
+    });
+  }
+
+  function sleepUntil(targetTime, curToken) {
+    const wait = Math.max(0, targetTime - performance.now());
+    return new Promise((resolve) => {
+      setTimeout(async () => {
+        if (!running || token !== curToken) return resolve(false);
+        if (paused) {
+          const resumed = await waitWhilePaused(curToken);
+          return resolve(resumed);
+        }
+        recordDrift(targetTime);
+        resolve(true);
+      }, wait);
     });
   }
 
@@ -568,30 +652,38 @@
     const res = findElementSmart(target);
     if (res.el) {
       if (target.condition === 'text_match' && target.matchText) {
-        const txt = (res.el.innerText || res.el.value || '').toLowerCase();
+        const txt = getElementText(res.el).toLowerCase();
         if (!txt.includes(target.matchText.toLowerCase())) {
           return { el: null, healed: false };
         }
       }
-      if (target.condition !== 'always' && !isVisible(res.el)) {
-        // Handle wait or scroll_retry below
-      } else {
+      if (target.condition === 'always' || isVisible(res.el)) {
         return res;
       }
     }
 
-    if (profile.mode !== 'conditional') return res;
+    if (profile.mode !== 'conditional') return { el: null, healed: false };
 
     if (target.onMissing === 'scroll_retry') {
       window.scrollBy({ top: 320, behavior: 'smooth' });
       const ok = await sleepUntil(performance.now() + 360, curToken);
       if (!ok) return { el: null, healed: false };
-      return findElementSmart(target);
+      const retry = findElementSmart(target);
+      if (retry.el) {
+        try {
+          retry.el.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+        } catch (_) {}
+      }
+      return retry;
     }
 
     if (target.onMissing === 'wait' || target.condition === 'wait_visible') {
       const deadline = performance.now() + (target.waitTimeoutMs || 2500);
-      while (running && !paused && token === curToken && performance.now() < deadline) {
+      while (running && token === curToken && performance.now() < deadline) {
+        if (paused) {
+          const resumed = await waitWhilePaused(curToken);
+          if (!resumed) break;
+        }
         const retry = findElementSmart(target);
         if (retry.el && isVisible(retry.el)) return retry;
         const ok = await sleepUntil(performance.now() + 140, curToken);
@@ -673,7 +765,7 @@
   }
 
   function togglePause() {
-    if (!running) return { running: false, paused: false };
+    if (!running) return buildStatus();
     if (paused) {
       paused = false;
       startedAt = performance.now();
@@ -701,12 +793,12 @@
   }
 
   async function startEngine() {
-    if (recording && stopRecordFn) stopRecordFn(true);
+    if (recording && stopRecordFn) await stopRecordFn(true);
     const profile = await loadProfile();
     const activeTargets = (profile.targets || []).filter((t) => t.enabled && t.selector);
     if (!activeTargets.length) {
-      showToast('Přidej alespoň jeden aktivní cíl', '#ef4444');
-      return { running: false, paused: false, error: 'no-targets' };
+      showToast('Nejdřív vyber alespoň jeden cíl', '#ef4444');
+      return { running: false, paused: false, error: 'no-targets', pageUrl: location.href };
     }
 
     token += 1;
@@ -714,6 +806,7 @@
     running = true;
     paused = false;
     totalClicks = 0;
+    completedCycles = 0;
     healTotal = 0;
     sessionHeals = {};
     activeStepIndex = 0;
@@ -748,16 +841,15 @@
               healTotal += 1;
               sessionHeals[target.id] = (sessionHeals[target.id] || 0) + 1;
             }
-            performClick(res.el, profile);
+            performClick(res.el, profile, target.condition === 'always');
           }
-          const delay = S.sampleDelay(
-            target.useCustomInterval ? target.intervalMs : target.intervalMs || profile.intervalMs,
-            profile.jitterMs,
-            profile.jitterType
-          );
+          const baseMs = target.useCustomInterval ? target.intervalMs : profile.intervalMs;
+          const delay = S.sampleDelay(baseMs, profile.jitterMs, profile.jitterType);
+          const wasPaused = paused;
           nextTime = Math.max(performance.now() + 10, nextTime + delay);
           const ok = await sleepUntil(nextTime, curToken);
-          if (!ok && !paused) break;
+          if (!ok) break;
+          if (wasPaused) nextTime = performance.now();
         }
       });
     } else {
@@ -781,19 +873,32 @@
                 healTotal += 1;
                 sessionHeals[target.id] = (sessionHeals[target.id] || 0) + 1;
               }
-              performClick(res.el, profile);
+              performClick(res.el, profile, target.condition === 'always');
             }
-            const baseMs = target.useCustomInterval
-              ? target.intervalMs
-              : profile.intervalMs;
+            if (checkLimits(profile)) break;
+
+            const isLastInCycle = i === activeTargets.length - 1;
+            if (isLastInCycle) {
+              completedCycles += 1;
+              if (profile.maxCycles > 0 && completedCycles >= profile.maxCycles) {
+                showToast(`Hotovo · dokončeno ${profile.maxCycles}× opakování`);
+                stopEngine(profile);
+                break;
+              }
+            }
+
+            const baseMs = target.useCustomInterval ? target.intervalMs : profile.intervalMs;
             const delay = S.sampleDelay(baseMs, profile.jitterMs, profile.jitterType);
             nextTime = Math.max(performance.now() + 10, nextTime + delay);
             const ok = await sleepUntil(nextTime, curToken);
-            if (!ok && !paused) break;
+            if (!ok) break;
+            if (paused) nextTime = performance.now();
           }
         }
         if (Object.keys(sessionHeals).length) {
-          persistHealStats(profile.id, sessionHeals);
+          const snapshot = { ...sessionHeals };
+          sessionHeals = {};
+          persistHealStats(profile.id, snapshot);
         }
       })();
     }
@@ -822,7 +927,7 @@
         gap: 11px;
         padding: 7px 9px 7px 13px;
         border-radius: 999px;
-        background: rgba(11, 15, 23, 0.86);
+        background: rgba(11, 15, 23, 0.88);
         backdrop-filter: blur(18px) saturate(160%);
         -webkit-backdrop-filter: blur(18px) saturate(160%);
         border: 1px solid rgba(16, 185, 129, 0.35);
@@ -927,7 +1032,7 @@
       <span class="metric" data-clicks>0</span>
       <div class="actions">
         <button class="btn" data-pause title="Pozastavit / Spustit (Alt+Shift+X)"></button>
-        <button class="btn stop" data-stop title="Zastavit (Alt+Shift+S)">
+        <button class="btn stop" data-stop title="Zastavit / Skrýt (Alt+Shift+S)">
           <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
         </button>
         <button class="btn" data-pick title="Přidat cíl (Alt+Shift+P)">
@@ -971,7 +1076,6 @@
       startPicker();
     });
 
-    // Smooth dragging
     let dragging = false;
     let startX = 0;
     let startY = 0;
@@ -986,7 +1090,9 @@
       const r = hudHost.getBoundingClientRect();
       origRight = window.innerWidth - r.right;
       origBottom = window.innerHeight - r.bottom;
-      pill.setPointerCapture(e.pointerId);
+      try {
+        pill.setPointerCapture(e.pointerId);
+      } catch (_) {}
     });
 
     pill.addEventListener('pointermove', (e) => {
@@ -1055,12 +1161,12 @@
     const tip = document.createElement('div');
     tip.setAttribute('data-ac-overlay', '1');
     tip.style.cssText =
-      'position:fixed;pointer-events:none;z-index:2147483646;padding:4px 9px;border-radius:7px;background:rgba(11,15,23,0.94);color:#f1f5f9;border:1px solid rgba(16,185,129,0.5);font:600 11px/1.25 ui-monospace,SFMono-Regular,monospace;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,0.4);';
+      'position:fixed;pointer-events:none;z-index:2147483646;padding:4px 9px;border-radius:7px;background:rgba(11,15,23,0.94);color:#f1f5f9;border:1px solid rgba(16,185,129,0.5);font:600 11px/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,0.4);';
     document.documentElement.appendChild(tip);
 
     const banner = document.createElement('div');
     banner.setAttribute('data-ac-overlay', '1');
-    banner.textContent = 'Auto Clicker v3.0: Klikni na cíl (podporuje Shadow DOM) · ESC = zrušit';
+    banner.textContent = 'Klikni na tlačítko na stránce, které chceš přidat • ESC = zrušit';
     banner.style.cssText = [
       'position:fixed',
       'top:14px',
@@ -1068,23 +1174,27 @@
       'transform:translateX(-50%)',
       'padding:8px 16px',
       'border-radius:999px',
-      'background:rgba(11,15,23,0.92)',
+      'background:rgba(11,15,23,0.94)',
       'backdrop-filter:blur(14px)',
       'color:#f8fafc',
-      'border:1px solid rgba(16,185,129,0.55)',
+      'border:1px solid rgba(16,185,129,0.6)',
       'font:600 12px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif',
       'z-index:2147483647',
       'pointer-events:none',
-      'box-shadow:0 10px 28px rgba(0,0,0,0.45)',
+      'box-shadow:0 10px 28px rgba(0,0,0,0.48)',
     ].join(';');
     document.documentElement.appendChild(banner);
 
     const getRealTarget = (e) => {
       const path = e.composedPath ? e.composedPath() : [e.target];
       for (const node of path) {
-        if (node && node.nodeType === 1 && !isOwnOverlay(node)) return node;
+        if (node && node.nodeType === 1 && !isOwnOverlay(node)) {
+          return promoteInteractiveTarget(node, Boolean(e.altKey));
+        }
       }
-      return e.target && e.target.nodeType === 1 ? e.target : null;
+      return e.target && e.target.nodeType === 1
+        ? promoteInteractiveTarget(e.target, Boolean(e.altKey))
+        : null;
     };
 
     const blockEvent = (e) => {
@@ -1093,8 +1203,13 @@
       if (e.stopImmediatePropagation) e.stopImmediatePropagation();
     };
 
-    const onMove = (e) => {
-      const target = getRealTarget(e);
+    let moveRaf = 0;
+    let pendingEvent = null;
+
+    const updateHover = () => {
+      moveRaf = 0;
+      if (!pickerActive || !pendingEvent) return;
+      const target = getRealTarget(pendingEvent);
       if (!target || target === document.documentElement || target === document.body) return;
       try {
         const r = target.getBoundingClientRect();
@@ -1103,13 +1218,22 @@
         hoverBox.style.width = r.width + 'px';
         hoverBox.style.height = r.height + 'px';
 
-        const preview = buildSmartTarget(target);
+        const preview = buildQuickPreview(target);
+        const text = getElementText(target).slice(0, 22);
+        const nameHint = text ? `„${text}“` : `<${target.tagName.toLowerCase()}>`;
         const shadowTag = preview.inShadow ? ' · Shadow' : '';
-        tip.textContent = `<${target.tagName.toLowerCase()}> · ${preview.stability}%${shadowTag}`;
+        tip.textContent = `${nameHint} · ${preview.stability}% stabilita${shadowTag}`;
         const tipTop = r.top > 32 ? r.top - 28 : r.bottom + 8;
-        tip.style.left = Math.max(8, Math.min(window.innerWidth - 220, r.left)) + 'px';
+        tip.style.left = Math.max(8, Math.min(window.innerWidth - 230, r.left)) + 'px';
         tip.style.top = Math.max(8, Math.min(window.innerHeight - 30, tipTop)) + 'px';
       } catch (_) {}
+    };
+
+    const onMove = (e) => {
+      pendingEvent = e;
+      if (!moveRaf) {
+        moveRaf = requestAnimationFrame(updateHover);
+      }
     };
 
     const onClick = async (e) => {
@@ -1146,6 +1270,7 @@
     function cleanup() {
       pickerActive = false;
       stopPickerFn = null;
+      if (moveRaf) cancelAnimationFrame(moveRaf);
       window.removeEventListener('mousemove', onMove, true);
       window.removeEventListener('mousedown', blockEvent, true);
       window.removeEventListener('pointerdown', blockEvent, true);
@@ -1168,7 +1293,7 @@
     window.addEventListener('keydown', onKey, true);
   }
 
-  // --- Macro Recorder (Shadow DOM isolated banner) ---
+  // --- Macro Recorder (Shadow DOM isolated banner + navigation-safe persistence) ---
   function startRecorder() {
     if (recording) return buildStatus();
     if (running) stopEngine();
@@ -1228,7 +1353,7 @@
     const bar = document.createElement('div');
     bar.className = 'bar';
     const label = document.createElement('span');
-    label.textContent = '● Nahrávám makro · 0 kroků';
+    label.textContent = '● Klikej na stránce (0 kroků)';
     const doneBtn = document.createElement('button');
     doneBtn.type = 'button';
     doneBtn.className = 'btn-save';
@@ -1244,20 +1369,23 @@
     const onClickCapture = (e) => {
       const path = e.composedPath ? e.composedPath() : [e.target];
       if (path.some((n) => n === recHost || isOwnOverlay(n))) return;
-      const target = path.find((n) => n && n.nodeType === 1);
+      const rawTarget = path.find((n) => n && n.nodeType === 1);
+      const target = promoteInteractiveTarget(rawTarget, Boolean(e.altKey));
       if (!target) return;
 
       try {
         const now = performance.now();
-        const delta = steps.length
-          ? Math.max(40, Math.min(10000, Math.round(now - lastClickAt)))
-          : 100;
+        if (steps.length > 0) {
+          const delta = Math.max(40, Math.min(10000, Math.round(now - lastClickAt)));
+          steps[steps.length - 1].intervalMs = delta;
+          steps[steps.length - 1].useCustomInterval = true;
+        }
         lastClickAt = now;
 
-        const step = buildSmartTarget(target, delta);
-        step.useCustomInterval = steps.length > 0;
+        const step = buildSmartTarget(target, 200);
         steps.push(step);
-        label.textContent = `● Nahrávám makro · ${steps.length} ${steps.length === 1 ? 'krok' : steps.length < 5 ? 'kroky' : 'kroků'}`;
+        const word = steps.length === 1 ? 'krok' : steps.length < 5 ? 'kroky' : 'kroků';
+        label.textContent = `● Klikej na stránce (${steps.length} ${word})`;
         showRipple(e.clientX, e.clientY, '#ef4444');
       } catch (_) {}
     };
@@ -1271,7 +1399,13 @@
 
     const onPageHide = () => {
       if (recording && steps.length) {
-        finish(true);
+        try {
+          chrome.runtime.sendMessage({
+            type: 'AC_SAVE_RECORDED_STEPS',
+            steps,
+            pageUrl: location.href,
+          });
+        } catch (_) {}
       }
     };
 
@@ -1291,7 +1425,7 @@
           const { profile } = S.resolveActiveProfile(cfg, location.href);
           profile.targets.push(...steps);
           await chrome.storage.local.set({ acConfig: cfg });
-          showToast(`Uloženo ${steps.length} kroků makra`, '#10b981');
+          showToast(`Uloženo ${steps.length} kroků do seznamu`, '#10b981');
         } catch (_) {
           showToast('Chyba při ukládání makra', '#ef4444');
         }
@@ -1302,9 +1436,7 @@
       return buildStatus();
     }
 
-    const stopBubble = (e) => {
-      e.stopPropagation();
-    };
+    const stopBubble = (e) => e.stopPropagation();
     doneBtn.addEventListener('pointerdown', stopBubble);
     doneBtn.addEventListener('mousedown', stopBubble);
     doneBtn.addEventListener('click', (e) => {
@@ -1333,10 +1465,12 @@
   function highlightTarget(target) {
     const res = findElementSmart(target);
     if (!res.el) {
-      showToast('Cíl nebyl na stránce nalezen', '#f59e0b');
+      showToast('Toto tlačítko na aktuální stránce není', '#f59e0b');
       return { ok: false, found: false };
     }
-    res.el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    try {
+      res.el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    } catch (_) {}
     setTimeout(() => {
       const r = res.el.getBoundingClientRect();
       const box = document.createElement('div');
@@ -1360,7 +1494,7 @@
         box.style.opacity = '0';
         setTimeout(() => box.remove(), 320);
       }, 1400);
-      if (res.healed) showToast(`Nalezeno přes auto-heal (${res.kind})`, '#06b6d4');
+      if (res.healed) showToast(`Nalezeno záložním vyhledáním (${res.kind})`, '#06b6d4');
     }, 180);
     return { ok: true, found: true, healed: res.healed, kind: res.kind };
   }
@@ -1373,16 +1507,18 @@
       recording,
       hudVisible,
       totalClicks,
+      completedCycles,
       cps: Math.round(getCps() * 10) / 10,
       driftMs: getAvgDrift(),
       healTotal,
       activeStepIndex,
       elapsedSec: getElapsedSec(),
       sparkline: sparkline.slice(-26),
+      pageUrl: location.href,
     };
   }
 
-  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  function onRuntimeMessage(msg, sender, sendResponse) {
     if (!msg || !msg.type) return false;
 
     if (msg.type === 'AC_STATUS') {
@@ -1392,7 +1528,7 @@
 
     if (msg.type === 'AC_START_PICKER') {
       startPicker();
-      sendResponse({ ok: true, pickerActive: true });
+      sendResponse({ ok: true, pickerActive: true, pageUrl: location.href });
       return true;
     }
 
@@ -1440,5 +1576,21 @@
     }
 
     return false;
-  });
+  }
+
+  chrome.runtime.onMessage.addListener(onRuntimeMessage);
+
+  window.__acV3Teardown = () => {
+    running = false;
+    paused = false;
+    token += 1;
+    stopSparkSampler();
+    if (stopPickerFn) try { stopPickerFn(); } catch (_) {}
+    if (stopRecordFn) try { stopRecordFn(false); } catch (_) {}
+    if (hudHost) try { hudHost.remove(); } catch (_) {}
+    document.querySelectorAll('[data-ac-overlay],[data-ac-toast]').forEach((n) => n.remove());
+    try {
+      chrome.runtime.onMessage.removeListener(onRuntimeMessage);
+    } catch (_) {}
+  };
 })();

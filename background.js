@@ -1,11 +1,11 @@
-/* Auto Clicker v3.0 — Manifest V3 Service Worker */
+/* Auto Clicker v3.1 — Manifest V3 Service Worker */
 importScripts('shared.js');
 
-const { migrateConfig } = globalThis.ACShared;
+const S = globalThis.ACShared;
 
 async function ensureConfig() {
   const saved = await chrome.storage.local.get(['acConfig']);
-  const cfg = migrateConfig(saved.acConfig);
+  const cfg = S.migrateConfig(saved.acConfig);
   if (!saved.acConfig || saved.acConfig.version !== 3) {
     await chrome.storage.local.set({ acConfig: cfg });
   }
@@ -14,6 +14,18 @@ async function ensureConfig() {
 
 chrome.runtime.onInstalled.addListener(async () => {
   await ensureConfig();
+  try {
+    const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
+    for (const tab of tabs) {
+      if (!tab.id || isRestrictedUrl(tab.url)) continue;
+      chrome.scripting
+        .executeScript({
+          target: { tabId: tab.id },
+          files: ['shared.js', 'content.js'],
+        })
+        .catch(() => {});
+    }
+  } catch (_) {}
 });
 
 function isRestrictedUrl(url = '') {
@@ -54,13 +66,16 @@ async function getActiveTab() {
     lastFocusedWindow: true,
     windowType: 'normal',
   });
-  if (normalFocused) return normalFocused;
+  if (normalFocused && !String(normalFocused.url || '').startsWith('chrome-extension://')) {
+    return normalFocused;
+  }
 
-  const [focused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (focused) return focused;
-
-  const [normalAny] = await chrome.tabs.query({ active: true, windowType: 'normal' });
-  if (normalAny) return normalAny;
+  const normalActive = await chrome.tabs.query({ active: true, windowType: 'normal' });
+  const webTab = normalActive.find(
+    (t) => t && t.url && !t.url.startsWith('chrome-extension://')
+  );
+  if (webTab) return webTab;
+  if (normalActive[0]) return normalActive[0];
 
   const fallback = await chrome.tabs.query({ active: true, currentWindow: true });
   return fallback[0] || null;
@@ -74,7 +89,8 @@ async function sendToActiveTab(message) {
   const attachMeta = (res) => ({
     ...(res || { ok: false }),
     tabId: tab.id,
-    tabUrl: tab.url || '',
+    tabUrl: tab.url || (res && res.pageUrl) || '',
+    windowId: tab.windowId,
   });
 
   try {
@@ -94,6 +110,7 @@ async function sendToActiveTab(message) {
         error: tab.url && tab.url.startsWith('file://') ? 'file-restricted' : 'inject-failed',
         tabId: tab.id,
         tabUrl: tab.url || '',
+        windowId: tab.windowId,
       };
     }
   }
@@ -123,12 +140,35 @@ chrome.commands.onCommand.addListener(async (command) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || !msg.type) return false;
+
   if (msg.type === 'AC_STATE') {
     const tabId = sender.tab && sender.tab.id;
     const state = msg.state || (msg.paused ? 'paused' : msg.running ? 'running' : 'idle');
     setBadge(tabId, state);
     sendResponse({ ok: true });
     return false;
+  }
+
+  if (msg.type === 'AC_SAVE_RECORDED_STEPS') {
+    const steps = Array.isArray(msg.steps) ? msg.steps : [];
+    const pageUrl = msg.pageUrl || (sender.tab && sender.tab.url) || '';
+    if (!steps.length) {
+      sendResponse({ ok: true, saved: 0 });
+      return false;
+    }
+    chrome.storage.local
+      .get(['acConfig'])
+      .then(async (store) => {
+        const cfg = S.migrateConfig(store.acConfig);
+        const { profile } = S.resolveActiveProfile(cfg, pageUrl);
+        profile.targets.push(...steps.map((s, idx) => S.normalizeTarget(s, idx)));
+        await chrome.storage.local.set({ acConfig: cfg });
+        if (sender.tab && sender.tab.id) setBadge(sender.tab.id, 'idle');
+        sendResponse({ ok: true, saved: steps.length });
+      })
+      .catch(() => sendResponse({ ok: false }));
+    return true;
   }
 
   if (msg.type === 'AC_TO_TAB') {
@@ -150,6 +190,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({
         ok: Boolean(tab),
         tabId: tab ? tab.id : null,
+        windowId: tab ? tab.windowId : null,
         url: tab ? tab.url || '' : '',
         title: tab ? tab.title || '' : '',
         restricted: tab ? isRestrictedUrl(tab.url) : true,

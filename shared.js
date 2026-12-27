@@ -1,29 +1,5 @@
-/* Auto Clicker v3.0 — Shared Config, Migration & Helpers */
+/* Auto Clicker v3.1 — Shared Config, Migration & Helpers */
 (() => {
-  if (globalThis.ACShared) return;
-
-  function createProfile(overrides = {}) {
-    return {
-      id: overrides.id || 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      name: overrides.name || 'Výchozí',
-      urlPattern: overrides.urlPattern || '',
-      mode: overrides.mode || 'sequential', // sequential | parallel | conditional
-      intervalMs: clampNumber(overrides.intervalMs, 20, 10000, 100),
-      jitterMs: clampNumber(overrides.jitterMs, 0, 500, 15),
-      jitterType: overrides.jitterType === 'uniform' ? 'uniform' : 'gaussian',
-      humanOffset: overrides.humanOffset !== undefined ? Boolean(overrides.humanOffset) : true,
-      button: ['left', 'double', 'right', 'middle'].includes(overrides.button)
-        ? overrides.button
-        : 'left',
-      maxClicks: clampNumber(overrides.maxClicks, 0, 1000000, 0),
-      maxDurationSec: clampNumber(overrides.maxDurationSec, 0, 86400, 0),
-      showRipple: overrides.showRipple !== undefined ? Boolean(overrides.showRipple) : true,
-      showHud: overrides.showHud !== undefined ? Boolean(overrides.showHud) : true,
-      soundEnabled: Boolean(overrides.soundEnabled),
-      targets: Array.isArray(overrides.targets) ? overrides.targets.map(normalizeTarget) : [],
-    };
-  }
-
   function clampNumber(val, min, max, fallback) {
     const n = Number(val);
     if (!Number.isFinite(n)) return fallback;
@@ -38,7 +14,7 @@
       : [];
 
     const normalized = {
-      id: t.id || 't_' + Date.now() + '_' + idx,
+      id: t.id || 't_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
       label: String(t.label || 'Cíl').trim().slice(0, 48) || 'Cíl',
       selector: String(t.selector || '').trim(),
       fallbacks,
@@ -54,7 +30,7 @@
         ? t.onMissing
         : 'skip',
       waitTimeoutMs: clampNumber(t.waitTimeoutMs, 200, 15000, 2500),
-      stability: Number.isFinite(Number(t.stability))
+      stability: Number.isFinite(Number(t.stability)) && Number(t.stability) > 0
         ? clampNumber(t.stability, 10, 100, 75)
         : 0,
       healCount: clampNumber(t.healCount, 0, 100000, 0),
@@ -64,6 +40,33 @@
       normalized.stability = computeStabilityScore(normalized);
     }
     return normalized;
+  }
+
+  function createProfile(overrides = {}) {
+    const mode = ['sequential', 'parallel', 'conditional'].includes(overrides.mode)
+      ? overrides.mode
+      : 'sequential';
+
+    return {
+      id: overrides.id || 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      name: String(overrides.name || 'Výchozí').trim().slice(0, 32) || 'Výchozí',
+      urlPattern: String(overrides.urlPattern || '').trim(),
+      mode,
+      intervalMs: clampNumber(overrides.intervalMs, 20, 10000, 100),
+      jitterMs: clampNumber(overrides.jitterMs, 0, 500, 15),
+      jitterType: overrides.jitterType === 'uniform' ? 'uniform' : 'gaussian',
+      humanOffset: overrides.humanOffset !== undefined ? Boolean(overrides.humanOffset) : true,
+      button: ['left', 'double', 'right', 'middle'].includes(overrides.button)
+        ? overrides.button
+        : 'left',
+      maxClicks: clampNumber(overrides.maxClicks, 0, 1000000, 0),
+      maxCycles: clampNumber(overrides.maxCycles, 0, 100000, 0),
+      maxDurationSec: clampNumber(overrides.maxDurationSec, 0, 86400, 0),
+      showRipple: overrides.showRipple !== undefined ? Boolean(overrides.showRipple) : true,
+      showHud: overrides.showHud !== undefined ? Boolean(overrides.showHud) : true,
+      soundEnabled: Boolean(overrides.soundEnabled),
+      targets: Array.isArray(overrides.targets) ? overrides.targets.map(normalizeTarget) : [],
+    };
   }
 
   function computeStabilityScore(target) {
@@ -81,13 +84,11 @@
     if (kinds.has('xpath')) score += 8;
     if (kinds.has('css')) score += 5;
 
-    // Penalize fragile deep nth-of-type chains without anchors
     const nthCount = (sel.match(/:nth-of-type|:nth-child/g) || []).length;
-    if (nthCount >= 3 && !score) score -= 10;
-    else if (nthCount >= 3) score -= 12;
+    if (nthCount >= 3) score -= 12;
     else if (nthCount === 2) score -= 6;
 
-    if (target.inShadow) score -= 2; // slightly harder DOM boundary
+    if (target.inShadow) score -= 2;
     if (fallbacks.length >= 2) score += 6;
     if (fallbacks.length >= 3) score += 4;
 
@@ -121,7 +122,6 @@
       return createDefaultConfig();
     }
 
-    // Already v3 shape
     if (raw.version === 3 && Array.isArray(raw.profiles) && raw.profiles.length > 0) {
       const profiles = raw.profiles.map((p) => createProfile(p));
       const activeExists = profiles.some((p) => p.id === raw.activeProfileId);
@@ -134,7 +134,6 @@
       };
     }
 
-    // Seamless upgrade from v2.0.1 flat config
     const migratedProfile = createProfile({
       id: 'default',
       name: 'Výchozí',
@@ -194,7 +193,6 @@
     return { profile: found, matchedByUrl: false, cfg: safeCfg };
   }
 
-  // Box-Muller transform for natural human-like Gaussian timing jitter
   function sampleDelay(baseMs, jitterMs, jitterType = 'gaussian') {
     const safe = Math.max(20, Number(baseMs) || 100);
     const j = Math.max(0, Number(jitterMs) || 0);
@@ -210,7 +208,6 @@
     while (u1 === 0) u1 = Math.random();
     while (u2 === 0) u2 = Math.random();
     const z = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
-    // 3-sigma fits within [-j, +j]
     const clampedZ = Math.max(-3, Math.min(3, z)) / 3;
     return Math.max(20, safe + clampedZ * j);
   }
