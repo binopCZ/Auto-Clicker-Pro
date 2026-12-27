@@ -1,0 +1,27 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, v4-development]
+  pull_request:
+    branches: [main]
+
+jobs:
+  node-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run unit tests
+        run: node --test
+      - name: Validate manifest JSON
+        run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.json', 'utf8'))"
+      - name: Syntax-check JavaScript
+        run: |
+          for file in background.js content.js i18n.js popup.js shared.js; do
+            node --check "$file"
+          done
