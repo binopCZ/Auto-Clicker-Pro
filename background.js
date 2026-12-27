@@ -1,4 +1,4 @@
-/* Auto Clicker v3.5 — Manifest V3 Service Worker */
+/* Auto Clicker v4.0 — Manifest V3 Service Worker */
 importScripts('shared.js', 'i18n.js');
 
 const S = globalThis.ACShared;
@@ -14,18 +14,6 @@ async function ensureConfig() {
 
 chrome.runtime.onInstalled.addListener(async () => {
   await ensureConfig();
-  try {
-    const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
-    for (const tab of tabs) {
-      if (!tab.id || isRestrictedUrl(tab.url)) continue;
-      chrome.scripting
-        .executeScript({
-          target: { tabId: tab.id },
-          files: ['shared.js', 'i18n.js', 'content.js'],
-        })
-        .catch(() => {});
-    }
-  } catch (_) {}
 });
 
 function isRestrictedUrl(url = '') {
