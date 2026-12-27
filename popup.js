@@ -1,4 +1,4 @@
-/* Auto Clicker v4.0 — Popup & Side Panel Controller */
+/* Auto Clicker v4.0.2 — Popup & Side Panel Controller */
 const S = globalThis.ACShared;
 const I18N = globalThis.ACI18n;
 
@@ -134,7 +134,7 @@ function renderSparkline() {
 
   if (!pts.length) {
     const p = getProfile();
-    const targetCps = Math.round((1000 / Math.max(20, p.intervalMs)) * 10) / 10;
+    const targetCps = Math.round((1000 / Math.max(10, p.intervalMs)) * 10) / 10;
     pts = [0.22, 0.25, 0.23, 0.31, 0.28, 0.36, 0.34, 0.42, 0.39, 0.48].map(
       (k) => Math.max(0.5, k * targetCps)
     );
@@ -336,7 +336,7 @@ function renderTargets(profile) {
     msWrap.className = 'input-suffix mini' + (t.useCustomInterval ? ' custom' : '');
     const msInput = document.createElement('input');
     msInput.type = 'number';
-    msInput.min = 20;
+    msInput.min = 10;
     msInput.max = 10000;
     msInput.value = t.useCustomInterval ? t.intervalMs : profile.intervalMs;
     msInput.title = t.useCustomInterval ? tr('delayCustomTitle') : tr('delayMainTitle');
@@ -348,7 +348,7 @@ function renderTargets(profile) {
       const raw = msInput.value.trim();
       if (raw === '') return;
       const val = Number(raw);
-      if (Number.isFinite(val) && val >= 20 && val <= 10000) {
+      if (Number.isFinite(val) && val >= 10 && val <= 10000) {
         t.intervalMs = Math.round(val);
         t.useCustomInterval = t.intervalMs !== profile.intervalMs;
         msWrap.classList.toggle('custom', t.useCustomInterval);
@@ -366,7 +366,7 @@ function renderTargets(profile) {
         t.useCustomInterval = false;
         t.intervalMs = profile.intervalMs;
       } else {
-        const val = S.clampNumber(msInput.value, 20, 10000, profile.intervalMs);
+        const val = S.clampNumber(msInput.value, 10, 10000, profile.intervalMs);
         t.intervalMs = val;
         t.useCustomInterval = val !== profile.intervalMs;
       }
@@ -481,7 +481,7 @@ function renderTargets(profile) {
       editorDelayInput = document.createElement('input');
       editorDelayInput.type = 'number';
       editorDelayInput.className = 'editor-delay-input';
-      editorDelayInput.min = 20;
+      editorDelayInput.min = 10;
       editorDelayInput.max = 10000;
       editorDelayInput.value = t.useCustomInterval ? t.intervalMs : profile.intervalMs;
 
@@ -496,7 +496,7 @@ function renderTargets(profile) {
         const raw = editorDelayInput.value.trim();
         if (raw === '') return;
         const val = Number(raw);
-        if (Number.isFinite(val) && val >= 20 && val <= 10000) {
+        if (Number.isFinite(val) && val >= 10 && val <= 10000) {
           t.intervalMs = Math.round(val);
           t.useCustomInterval = t.intervalMs !== profile.intervalMs;
           msInput.value = t.intervalMs;
@@ -512,7 +512,7 @@ function renderTargets(profile) {
           t.useCustomInterval = false;
           t.intervalMs = profile.intervalMs;
         } else {
-          const val = S.clampNumber(editorDelayInput.value, 20, 10000, profile.intervalMs);
+          const val = S.clampNumber(editorDelayInput.value, 10, 10000, profile.intervalMs);
           t.intervalMs = val;
           t.useCustomInterval = val !== profile.intervalMs;
         }
@@ -730,7 +730,7 @@ function renderStatusOnly() {
   const displayCps =
     runtime.running && !isCountdown
       ? Number(runtime.cps || 0).toFixed(1)
-      : (1000 / Math.max(20, profile.intervalMs)).toFixed(1);
+      : (1000 / Math.max(10, profile.intervalMs)).toFixed(1);
   el('cps-value').textContent = displayCps;
   el('clicks-value').textContent = S.formatNumber(runtime.totalClicks || 0);
   el('drift-value').textContent = Number(runtime.driftMs || 0).toFixed(1);
@@ -933,7 +933,7 @@ el('sidepanel-btn').addEventListener('click', () => {
 // Delay input: avoid clobbering while typing; clamp cleanly on change/blur
 el('interval-input').addEventListener('input', async (e) => {
   const n = Number(e.target.value);
-  if (Number.isFinite(n) && n >= 20 && n <= 10000) {
+  if (Number.isFinite(n) && n >= 10 && n <= 10000) {
     getProfile().intervalMs = Math.round(n);
     await save();
     document.querySelectorAll('.presets button').forEach((b) => {
@@ -945,7 +945,7 @@ el('interval-input').addEventListener('input', async (e) => {
 
 el('interval-input').addEventListener('change', async (e) => {
   const p = getProfile();
-  p.intervalMs = S.clampNumber(e.target.value, 20, 10000, 100);
+  p.intervalMs = S.clampNumber(e.target.value, 10, 10000, 50);
   e.target.value = p.intervalMs;
   await save();
   render();
@@ -954,6 +954,9 @@ el('interval-input').addEventListener('change', async (e) => {
 document.querySelectorAll('.presets button').forEach((btn) => {
   btn.addEventListener('click', async () => {
     getProfile().intervalMs = Number(btn.dataset.ms);
+    if (btn.dataset.jitter !== undefined) {
+      getProfile().jitterMs = Number(btn.dataset.jitter);
+    }
     await save();
     render();
   });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Auto Clicker v4.0</title>
+  <title>Auto Clicker v4.0.2</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -126,10 +126,11 @@
           </div>
           <div class="interval-controls">
             <div class="input-suffix">
-              <input id="interval-input" type="number" min="20" max="10000" step="10" value="100" />
+              <input id="interval-input" type="number" min="10" max="10000" step="1" value="50" />
               <span>ms</span>
             </div>
             <div class="presets">
+              <button type="button" data-ms="10" data-cps="100" data-jitter="0" title="100 clicks per second; fixed interval">10</button>
               <button type="button" data-ms="50" data-cps="20" title="20 clicks per second">50</button>
               <button type="button" data-ms="100" data-cps="10" title="10 clicks per second">100</button>
               <button type="button" data-ms="250" data-cps="4" title="4 clicks per second">250</button>
@@ -143,11 +144,11 @@
         <div class="jitter-row">
           <div class="jitter-left">
             <div class="field-head">
-              <label for="jitter-range" data-i18n="jitterLabel">Natural rhythm</label>
+              <label for="jitter-range" data-i18n="jitterLabel">Timing variation</label>
               <span id="jitter-readout" class="mono accent-text">±15 ms</span>
             </div>
-            <input id="jitter-range" type="range" min="0" max="120" step="5" value="15" />
-            <div class="sub-hint" data-i18n="jitterHint">Subtly varies pauses so clicks feel human</div>
+            <input id="jitter-range" type="range" min="0" max="120" step="5" value="0" />
+            <div class="sub-hint" data-i18n="jitterHint">Adds timing variation; set to 0 for fixed intervals</div>
           </div>
           <div class="bell-wrap" data-i18n-title="bellTitle" title="Random timing distribution (Gaussian curve)">
             <svg id="bell-svg" viewBox="0 0 74 34" aria-hidden="true">

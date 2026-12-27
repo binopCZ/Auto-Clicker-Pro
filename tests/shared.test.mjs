@@ -16,12 +16,14 @@ test('normalizeTarget sanitizes target fields and button type', () => {
     label: '  Submit  ',
     selector: '#submit',
     intervalMs: 1,
+    fixedInterval: true,
     button: 'not-a-button',
     enabled: false,
     fallbacks: [{ kind: 'testid', value: '  submit-button ' }, null],
   });
   assert.equal(target.label, 'Submit');
-  assert.equal(target.intervalMs, 20);
+  assert.equal(target.intervalMs, 10);
+  assert.equal(target.fixedInterval, true);
   assert.equal(target.button, 'default');
   assert.equal(target.enabled, false);
   assert.equal(target.fallbacks.length, 1);
@@ -45,10 +47,12 @@ test('matchUrlPattern supports case-insensitive substring and wildcard matching'
   assert.equal(AC.matchUrlPattern('', '*'), false);
 });
 
-test('sampleDelay never returns a value below the 20ms minimum', () => {
+test('sampleDelay never returns a value below the 10ms minimum', () => { 
+  assert.equal(AC.sampleDelay(50, 0), 50);
+  assert.equal(AC.sampleDelay(10, 0), 10);
   for (const type of ['uniform', 'gaussian']) {
     for (let i = 0; i < 100; i += 1) {
-      assert.ok(AC.sampleDelay(20, 500, type) >= 20);
+      assert.ok(AC.sampleDelay(10, 500, type) >= 10);
     }
   }
 });
@@ -59,4 +63,16 @@ test('mouseButtonState exposes the correct button and pressed-button bitmask', (
   assert.deepEqual(AC.mouseButtonState('right'), { button: 2, buttons: 2 });
   assert.deepEqual(AC.mouseButtonState('middle'), { button: 1, buttons: 4 });
   assert.deepEqual(AC.mouseButtonState('default'), { button: 0, buttons: 1 });
+});
+
+test('new profiles use a 50ms interval and fixed timing by default', () => {
+  const profile = AC.createProfile();
+  assert.equal(profile.intervalMs, 50);
+  assert.equal(profile.jitterMs, 0);
+});
+
+test('missing target intervals default to 50ms', () => {
+  const target = AC.normalizeTarget({ selector: '#target' });
+  assert.equal(target.intervalMs, 50);
+  assert.equal(target.fixedInterval, false);
 });

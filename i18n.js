@@ -1,4 +1,4 @@
-/* Auto Clicker v4.0 — Multi-Language Localization (EN, ES, DE, CS) */
+/* Auto Clicker v4.0.2 — Multi-Language Localization (EN, ES, DE, CS) */
 (() => {
   const SUPPORTED_LANGS = ['en', 'es', 'de', 'cs'];
 
@@ -18,7 +18,7 @@
 
   const STRINGS = {
     en: {
-      appTitle: 'Auto Clicker v4.0',
+      appTitle: 'Auto Clicker v4.0.2',
       // Header & Status
       profileChipTitle: 'Active profile (click to switch or manage)',
       profileChipMatched: 'Profile “{name}” auto-selected for this site',
@@ -59,9 +59,9 @@
       intervalLabel: 'Interval',
       intervalHint: 'Lower = faster',
       presetTitle: '{cps} clicks per second',
-      jitterLabel: 'Natural rhythm',
-      jitterHint: 'Subtly varies pauses so clicks feel human',
-      bellTitle: 'Random timing distribution (Gaussian curve)',
+      jitterLabel: 'Timing variation',
+      jitterHint: 'Adds timing variation; set to 0 for fixed intervals',
+      bellTitle: 'Random timing variation (Gaussian distribution)',
       modeSeq: 'One by one (1 → 2)',
       modePar: 'All at once',
       modeSeqExplain: 'Clicks targets one after another (1 → 2 → 3).',
@@ -148,7 +148,7 @@
       btnRightLong: 'Right click',
       btnMiddleLong: 'Middle click',
       jitterTypeLabel: 'Pause randomness',
-      jitterGaussian: 'Natural (human)',
+      jitterGaussian: 'Gaussian variation',
       jitterUniform: 'Uniform',
       maxClicksLabel: 'Stop after clicks (0 = ∞)',
       maxDurationLabel: 'Stop after seconds (0 = ∞)',
@@ -257,7 +257,7 @@
     },
 
     es: {
-      appTitle: 'Auto Clicker v4.0',
+      appTitle: 'Auto Clicker v4.0.2',
       profileChipTitle: 'Perfil activo (clic para cambiar o gestionar)',
       profileChipMatched: 'Perfil «{name}» elegido automáticamente para esta web',
       profileChipActive: 'Perfil activo: {name}',
@@ -294,9 +294,9 @@
       intervalLabel: 'Intervalo',
       intervalHint: 'Menor = más rápido',
       presetTitle: '{cps} clics por segundo',
-      jitterLabel: 'Ritmo natural',
-      jitterHint: 'Varía levemente las pausas para parecer humano',
-      bellTitle: 'Distribución aleatoria de pausas (curva gaussiana)',
+      jitterLabel: 'Variación de tiempo',
+      jitterHint: 'Añade variación temporal; usa 0 para intervalos fijos',
+      bellTitle: 'Variación aleatoria del tiempo (distribución gaussiana)',
       modeSeq: 'Uno por uno (1 → 2)',
       modePar: 'Todos a la vez',
       modeSeqExplain: 'Hace clic en cada objetivo en orden (1 → 2 → 3).',
@@ -380,7 +380,7 @@
       btnRightLong: 'Clic derecho',
       btnMiddleLong: 'Rueda (central)',
       jitterTypeLabel: 'Pausas aleatorias',
-      jitterGaussian: 'Natural (humano)',
+      jitterGaussian: 'Variación gaussiana',
       jitterUniform: 'Uniforme',
       maxClicksLabel: 'Parar tras clics (0 = ∞)',
       maxDurationLabel: 'Parar tras seg. (0 = ∞)',
@@ -486,7 +486,7 @@
     },
 
     de: {
-      appTitle: 'Auto Clicker v4.0',
+      appTitle: 'Auto Clicker v4.0.2',
       profileChipTitle: 'Aktives Profil (klicken zum Wechseln oder Verwalten)',
       profileChipMatched: 'Profil „{name}“ automatisch für diese Seite gewählt',
       profileChipActive: 'Aktives Profil: {name}',
@@ -523,9 +523,9 @@
       intervalLabel: 'Pause',
       intervalHint: 'Kleiner = schneller',
       presetTitle: '{cps} Klicks pro Sekunde',
-      jitterLabel: 'Natürlicher Rhythmus',
-      jitterHint: 'Variiert Pausen leicht für menschliches Timing',
-      bellTitle: 'Zufallsverteilung der Pausen (Gauß-Kurve)',
+      jitterLabel: 'Zeitliche Variation',
+      jitterHint: 'Fügt Zeitvariation hinzu; 0 verwendet feste Intervalle',
+      bellTitle: 'Zufällige Zeitvariation (Gauß-Verteilung)',
       modeSeq: 'Nacheinander (1 → 2)',
       modePar: 'Alle zugleich',
       modeSeqExplain: 'Klickt Ziele der Reihe nach an (1 → 2 → 3).',
@@ -609,7 +609,7 @@
       btnRightLong: 'Rechtsklick',
       btnMiddleLong: 'Mausrad (Mitte)',
       jitterTypeLabel: 'Zufallspausen',
-      jitterGaussian: 'Natürlich (menschlich)',
+      jitterGaussian: 'Gaußsche Variation',
       jitterUniform: 'Gleichmäßig',
       maxClicksLabel: 'Stopp nach Klicks (0 = ∞)',
       maxDurationLabel: 'Stopp nach Sek. (0 = ∞)',
@@ -715,7 +715,7 @@
     },
 
     cs: {
-      appTitle: 'Auto Clicker v4.0',
+      appTitle: 'Auto Clicker v4.0.2',
       profileChipTitle: 'Aktivní profil (klikni pro změnu nebo správu)',
       profileChipMatched: 'Profil „{name}“ automaticky vybrán podle adresy stránky',
       profileChipActive: 'Aktivní profil: {name}',
@@ -752,9 +752,9 @@
       intervalLabel: 'Pauza',
       intervalHint: 'Menší = rychlejší',
       presetTitle: '{cps} kliků za sekundu',
-      jitterLabel: 'Přirozený rytmus',
-      jitterHint: 'Mírně mění pauzy, aby klikání působilo lidsky',
-      bellTitle: 'Rozložení náhodné odchylky (Gaussova křivka)',
+      jitterLabel: 'Časová odchylka',
+      jitterHint: 'Přidává časovou odchylku; 0 znamená pevný interval',
+      bellTitle: 'Rozložení náhodné časové odchylky (Gaussova křivka)',
       modeSeq: 'Postupně (1 → 2)',
       modePar: 'Najednou',
       modeSeqExplain: 'Kliká cíle jeden po druhém (1 → 2 → 3).',
@@ -839,7 +839,7 @@
       btnRightLong: 'Pravé kliknutí',
       btnMiddleLong: 'Kolečko (střední)',
       jitterTypeLabel: 'Náhodné pauzy',
-      jitterGaussian: 'Přirozené (lidské)',
+      jitterGaussian: 'Gaussova odchylka',
       jitterUniform: 'Rovnoměrné',
       maxClicksLabel: 'Stop po klikách (0 = stále)',
       maxDurationLabel: 'Stop po čase v s (0 = stále)',
