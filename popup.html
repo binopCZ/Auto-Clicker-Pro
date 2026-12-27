@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Auto Clicker v3.2</title>
+  <title>Auto Clicker v3.3</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -19,7 +19,7 @@
         <div class="brand-text">
           <div class="title-row">
             <h1>Auto Clicker</h1>
-            <span class="ver-badge">v3.2</span>
+            <span class="ver-badge">v3.3</span>
           </div>
           <div id="status-pill" class="status-pill">
             <span class="status-dot"></span>
@@ -199,23 +199,14 @@
 
       <div class="btn-row-2">
         <button id="picker-btn" type="button" class="secondary-btn accent-outline" title="Vyber postupně kolik chceš tlačítek a klikni Hotovo">
-          + Vybrat ze stránky
+          + Vybrat cíle na stránce
         </button>
-        <button id="add-manual-btn" type="button" class="secondary-btn">
-          + Zadat ručně
+        <button id="targets-record-btn" type="button" class="secondary-btn" title="Nahraj sekvenci kliků a scrollování na stránce">
+          ● Nahrát kroky
         </button>
       </div>
 
-      <div id="manual-form" class="card manual-form" hidden>
-        <input id="manual-label" type="text" placeholder="Název (např. Koupit)" />
-        <input id="manual-selector" type="text" placeholder="CSS selektor (např. #tlacitko)" />
-        <div class="btn-row-2">
-          <button id="manual-save" type="button" class="mini-primary-btn">Přidat cíl</button>
-          <button id="manual-cancel" type="button" class="mini-ghost-btn">Zrušit</button>
-        </div>
-      </div>
-
-      <div class="autoheal-bar">Můžeš naklikat více cílů najednou · ESC nebo Hotovo uloží</div>
+      <div class="autoheal-bar">Klikni na ✎ pro úpravu názvu, pauzy, test nebo změnu tlačítka</div>
     </main>
 
     <!-- TAB 3: Workflow -->

@@ -1,4 +1,4 @@
-/* Auto Clicker v3.2 — Popup & Side Panel Controller */
+/* Auto Clicker v3.3 — Popup & Side Panel Controller */
 const S = globalThis.ACShared;
 
 let cfg = S.createDefaultConfig();
@@ -6,6 +6,7 @@ let lastSavedJson = '';
 let activeUrl = '';
 let cachedWindowId = null;
 let matchedByUrl = false;
+let editingTargetId = null;
 let confirmTimers = { targets: null, profile: null };
 let runtime = {
   running: false,
@@ -36,9 +37,24 @@ function getProfile() {
   return S.resolveActiveProfile(cfg, activeUrl).profile;
 }
 
+let saveQueue = Promise.resolve();
+let saveInFlight = 0;
+const recentSelfWrites = [];
+
 async function save() {
-  lastSavedJson = JSON.stringify(cfg);
-  await chrome.storage.local.set({ acConfig: cfg });
+  const snapshot = JSON.parse(JSON.stringify(cfg));
+  const json = JSON.stringify(snapshot);
+  if (json === lastSavedJson && saveInFlight === 0) return saveQueue;
+  lastSavedJson = json;
+  recentSelfWrites.push(json);
+  if (recentSelfWrites.length > 20) recentSelfWrites.shift();
+  saveInFlight += 1;
+  saveQueue = saveQueue
+    .then(() => chrome.storage.local.set({ acConfig: snapshot }))
+    .finally(() => {
+      saveInFlight = Math.max(0, saveInFlight - 1);
+    });
+  return saveQueue;
 }
 
 function showError(msg) {
@@ -167,40 +183,47 @@ function formatScrollSummary(profile) {
   return `Scroll: ${dirSymbol} ${profile.scrollStepPx} px · ${profile.scrollMaxAttempts} ${triesWord}`;
 }
 
-// --- Inline Rename (No window.prompt, which closes Chrome popups!) ---
-function startInlineRename(nameEl, target) {
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.className = 'inline-rename';
-  input.value = target.label;
-  input.maxLength = 48;
+const BUTTON_TYPE_LABELS = {
+  default: 'Podle profilu',
+  left: 'Levé tlačítko',
+  double: 'Dvojklik',
+  right: 'Pravé tlačítko',
+  middle: 'Kolečko',
+};
 
-  let done = false;
-  const commit = async (saveChange) => {
-    if (done) return;
-    done = true;
-    const val = input.value.trim();
-    if (saveChange && val) {
-      target.label = val.slice(0, 48);
-      await save();
-    }
-    render();
-  };
+function renderTargetMeta(metaRow, target, profile) {
+  metaRow.innerHTML = '';
 
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      commit(true);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      commit(false);
-    }
-  });
-  input.addEventListener('blur', () => commit(true));
+  const btn = target.button || 'default';
+  if (btn !== 'default') {
+    const btnBadge = document.createElement('span');
+    btnBadge.className = 'friendly-badge cyan';
+    btnBadge.textContent = BUTTON_TYPE_LABELS[btn] || btn;
+    metaRow.appendChild(btnBadge);
+  }
 
-  nameEl.replaceWith(input);
-  input.focus();
-  input.select();
+  const timeBadge = document.createElement('span');
+  timeBadge.className = 'friendly-badge' + (target.useCustomInterval ? ' accent' : '');
+  timeBadge.textContent = target.useCustomInterval
+    ? `Vlastní ${target.intervalMs} ms`
+    : `Hlavní čas (${profile.intervalMs} ms)`;
+  metaRow.appendChild(timeBadge);
+
+  if (target.inShadow) {
+    const shBadge = document.createElement('span');
+    shBadge.className = 'friendly-badge cyan';
+    shBadge.textContent = 'Vnořený prvek';
+    metaRow.appendChild(shBadge);
+  }
+
+  const fbCount = (target.fallbacks || []).length;
+  if (fbCount > 0) {
+    const fbBadge = document.createElement('span');
+    fbBadge.className = 'friendly-badge';
+    fbBadge.textContent = `${fbCount} ${S.pluralCz(fbCount, 'záloha', 'zálohy', 'záloh')}`;
+    fbBadge.title = 'Počet záložních způsobů, jak tlačítko najít, když se stránka změní';
+    metaRow.appendChild(fbBadge);
+  }
 }
 
 // --- Targets List ---
@@ -209,6 +232,10 @@ function renderTargets(profile) {
   list.innerHTML = '';
 
   const targets = profile.targets || [];
+  if (editingTargetId && !targets.some((t) => t.id === editingTargetId)) {
+    editingTargetId = null;
+  }
+
   const stability = S.getOverallStability(targets);
   const badge = el('stability-badge');
   const labelWord = stability >= 85 ? 'Spolehlivé' : stability >= 65 ? 'Dobré' : 'Křehké';
@@ -223,14 +250,26 @@ function renderTargets(profile) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     empty.textContent =
-      'Zatím nemáš vybrané žádné tlačítko. Klikni dole na „+ Vybrat ze stránky“ — můžeš naklikat více cílů najednou!';
+      'Zatím nemáš vybrané žádné tlačítko. Klikni dole na „+ Vybrat cíle na stránce“ — můžeš naklikat více cílů najednou!';
     list.appendChild(empty);
     return;
   }
 
   targets.forEach((t, i) => {
-    const row = document.createElement('div');
-    row.className = 'target-row' + (t.enabled ? '' : ' disabled');
+    const isEditing = editingTargetId === t.id;
+    const isActiveStep = runtime.running && runtime.activeStepIndex === i;
+
+    const card = document.createElement('div');
+    card.className =
+      'target-card' +
+      (t.enabled ? '' : ' disabled') +
+      (isEditing ? ' editing' : '') +
+      (isActiveStep ? ' active-step' : '');
+    card.dataset.targetId = t.id;
+    card.dataset.targetIndex = String(i);
+
+    const mainRow = document.createElement('div');
+    mainRow.className = 'target-row-main';
 
     const num = document.createElement('span');
     num.className = 'step-badge' + (i % 3 === 1 ? ' cyan' : i % 3 === 2 ? ' amber' : '');
@@ -253,25 +292,22 @@ function renderTargets(profile) {
     const name = document.createElement('div');
     name.className = 'target-name';
     name.textContent = t.label;
-    name.title = 'Dvojklikem přejmenuješ';
-    name.addEventListener('dblclick', () => startInlineRename(name, t));
+    name.title = isEditing ? 'Zavřít úpravy' : 'Klikni pro úpravu tohoto cíle';
+    name.addEventListener('click', () => {
+      editingTargetId = isEditing ? null : t.id;
+      render();
+      if (!isEditing) {
+        const inp = list.querySelector(`[data-target-id="${t.id}"] .editor-name-input`);
+        if (inp) {
+          inp.focus();
+          inp.select();
+        }
+      }
+    });
 
     const metaRow = document.createElement('div');
     metaRow.className = 'target-meta-row';
-    const sel = document.createElement('span');
-    sel.className = 'sel-chip';
-    sel.textContent = t.inShadow ? `Shadow · ${t.selector}` : t.selector;
-    sel.title = t.selector;
-    metaRow.appendChild(sel);
-
-    if (t.fallbacks && t.fallbacks.length > 0) {
-      const fb = document.createElement('span');
-      fb.className = 'fb-pill';
-      const n = t.fallbacks.length;
-      fb.textContent = `${n} ${S.pluralCz(n, 'záloha', 'zálohy', 'záloh')}`;
-      fb.title = `Záložní způsoby nalezení: ${t.fallbacks.map((f) => f.kind).join(', ')}`;
-      metaRow.appendChild(fb);
-    }
+    renderTargetMeta(metaRow, t, profile);
 
     info.append(name, metaRow);
 
@@ -288,6 +324,27 @@ function renderTargets(profile) {
     msInput.title = t.useCustomInterval
       ? 'Vlastní pauza po tomto kroku (vymaž pole pro návrat na hlavní pauzu)'
       : 'Pauza po tomto kroku (dědí hlavní pauzu)';
+
+    let editorDelayInput = null;
+    let editorResetBtn = null;
+
+    msInput.addEventListener('input', async () => {
+      const raw = msInput.value.trim();
+      if (raw === '') return;
+      const val = Number(raw);
+      if (Number.isFinite(val) && val >= 20 && val <= 10000) {
+        t.intervalMs = Math.round(val);
+        t.useCustomInterval = t.intervalMs !== profile.intervalMs;
+        msWrap.classList.toggle('custom', t.useCustomInterval);
+        if (editorDelayInput && document.activeElement !== editorDelayInput) {
+          editorDelayInput.value = t.intervalMs;
+        }
+        if (editorResetBtn) editorResetBtn.hidden = !t.useCustomInterval;
+        renderTargetMeta(metaRow, t, profile);
+        await save();
+      }
+    });
+
     msInput.addEventListener('change', async () => {
       if (msInput.value.trim() === '') {
         t.useCustomInterval = false;
@@ -300,16 +357,10 @@ function renderTargets(profile) {
       await save();
       render();
     });
+
     const msUnit = document.createElement('span');
     msUnit.textContent = 'ms';
     msWrap.append(msInput, msUnit);
-
-    const renameBtn = document.createElement('button');
-    renameBtn.type = 'button';
-    renameBtn.className = 'mini-icon-btn';
-    renameBtn.title = 'Přejmenovat';
-    renameBtn.textContent = '✎';
-    renameBtn.addEventListener('click', () => startInlineRename(name, t));
 
     const locateBtn = document.createElement('button');
     locateBtn.type = 'button';
@@ -318,6 +369,7 @@ function renderTargets(profile) {
     locateBtn.innerHTML =
       '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
     locateBtn.addEventListener('click', () => {
+      showError('');
       chrome.runtime.sendMessage(
         { type: 'AC_TO_TAB', payload: { type: 'AC_HIGHLIGHT_TARGET', target: t } },
         (res) => {
@@ -327,20 +379,275 @@ function renderTargets(profile) {
       );
     });
 
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'mini-icon-btn' + (isEditing ? ' active' : '');
+    editBtn.title = isEditing ? 'Zavřít úpravy' : 'Upravit cíl';
+    editBtn.textContent = '✎';
+    editBtn.addEventListener('click', () => {
+      editingTargetId = isEditing ? null : t.id;
+      render();
+      if (!isEditing) {
+        const inp = list.querySelector(`[data-target-id="${t.id}"] .editor-name-input`);
+        if (inp) {
+          inp.focus();
+          inp.select();
+        }
+      }
+    });
+
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'mini-icon-btn del';
-    delBtn.title = 'Odebrat';
+    delBtn.title = 'Odebrat cíl';
     delBtn.textContent = '×';
     delBtn.addEventListener('click', async () => {
+      if (editingTargetId === t.id) editingTargetId = null;
       profile.targets = profile.targets.filter((x) => x.id !== t.id);
       await save();
       render();
     });
 
-    actions.append(msWrap, locateBtn, renameBtn, delBtn);
-    row.append(num, cb, info, actions);
-    list.appendChild(row);
+    actions.append(msWrap, locateBtn, editBtn, delBtn);
+    mainRow.append(num, cb, info, actions);
+    card.appendChild(mainRow);
+
+    if (isEditing) {
+      const editor = document.createElement('div');
+      editor.className = 'target-editor';
+
+      // Row 1: Name
+      const nameField = document.createElement('div');
+      nameField.className = 'editor-field';
+      const nameLbl = document.createElement('label');
+      nameLbl.textContent = 'Název tlačítka';
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.className = 'editor-name-input';
+      nameInput.maxLength = 48;
+      nameInput.placeholder = 'Název tlačítka (např. Koupit)';
+      nameInput.value = t.label;
+
+      nameInput.addEventListener('input', async () => {
+        const clean = nameInput.value.trim().slice(0, 48);
+        t.label = clean || 'Tlačítko';
+        name.textContent = clean ? t.label : 'Bez názvu';
+        await save();
+      });
+      nameInput.addEventListener('change', async () => {
+        if (!nameInput.value.trim()) {
+          t.label = 'Tlačítko';
+          nameInput.value = t.label;
+          name.textContent = t.label;
+          await save();
+        }
+      });
+      nameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === 'Escape') {
+          e.preventDefault();
+          editingTargetId = null;
+          render();
+        }
+      });
+      nameField.append(nameLbl, nameInput);
+
+      // Row 2: Delay + Button Type
+      const grid = document.createElement('div');
+      grid.className = 'editor-grid';
+
+      const delayField = document.createElement('div');
+      delayField.className = 'editor-field';
+      const delayLbl = document.createElement('label');
+      delayLbl.textContent = 'Pauza po kliku (ms)';
+      const delayWrap = document.createElement('div');
+      delayWrap.className = 'editor-delay-wrap';
+
+      editorDelayInput = document.createElement('input');
+      editorDelayInput.type = 'number';
+      editorDelayInput.className = 'editor-delay-input';
+      editorDelayInput.min = 20;
+      editorDelayInput.max = 10000;
+      editorDelayInput.value = t.useCustomInterval ? t.intervalMs : profile.intervalMs;
+
+      editorResetBtn = document.createElement('button');
+      editorResetBtn.type = 'button';
+      editorResetBtn.className = 'editor-reset-btn';
+      editorResetBtn.textContent = 'Výchozí';
+      editorResetBtn.title = 'Vrátit hlavní pauzu profilu';
+      editorResetBtn.hidden = !t.useCustomInterval;
+
+      editorDelayInput.addEventListener('input', async () => {
+        const raw = editorDelayInput.value.trim();
+        if (raw === '') return;
+        const val = Number(raw);
+        if (Number.isFinite(val) && val >= 20 && val <= 10000) {
+          t.intervalMs = Math.round(val);
+          t.useCustomInterval = t.intervalMs !== profile.intervalMs;
+          msInput.value = t.intervalMs;
+          msWrap.classList.toggle('custom', t.useCustomInterval);
+          editorResetBtn.hidden = !t.useCustomInterval;
+          renderTargetMeta(metaRow, t, profile);
+          await save();
+        }
+      });
+
+      editorDelayInput.addEventListener('change', async () => {
+        if (editorDelayInput.value.trim() === '') {
+          t.useCustomInterval = false;
+          t.intervalMs = profile.intervalMs;
+        } else {
+          const val = S.clampNumber(editorDelayInput.value, 20, 10000, profile.intervalMs);
+          t.intervalMs = val;
+          t.useCustomInterval = val !== profile.intervalMs;
+        }
+        editorDelayInput.value = t.useCustomInterval ? t.intervalMs : profile.intervalMs;
+        msInput.value = editorDelayInput.value;
+        msWrap.classList.toggle('custom', t.useCustomInterval);
+        editorResetBtn.hidden = !t.useCustomInterval;
+        renderTargetMeta(metaRow, t, profile);
+        await save();
+      });
+
+      editorResetBtn.addEventListener('click', async () => {
+        t.useCustomInterval = false;
+        t.intervalMs = profile.intervalMs;
+        editorDelayInput.value = profile.intervalMs;
+        msInput.value = profile.intervalMs;
+        msWrap.classList.remove('custom');
+        editorResetBtn.hidden = true;
+        renderTargetMeta(metaRow, t, profile);
+        await save();
+      });
+
+      delayWrap.append(editorDelayInput, editorResetBtn);
+      delayField.append(delayLbl, delayWrap);
+
+      const btnField = document.createElement('div');
+      btnField.className = 'editor-field';
+      const btnLbl = document.createElement('label');
+      btnLbl.textContent = 'Typ kliknutí';
+      const btnSel = document.createElement('select');
+      btnSel.className = 'editor-button-select';
+      [
+        ['default', 'Podle profilu'],
+        ['left', 'Levé tlačítko'],
+        ['double', 'Dvojklik'],
+        ['right', 'Pravé tlačítko'],
+        ['middle', 'Kolečko'],
+      ].forEach(([val, lbl]) => {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = lbl;
+        if ((t.button || 'default') === val) opt.selected = true;
+        btnSel.appendChild(opt);
+      });
+      btnSel.addEventListener('change', async () => {
+        t.button = btnSel.value;
+        renderTargetMeta(metaRow, t, profile);
+        await save();
+      });
+      btnField.append(btnLbl, btnSel);
+
+      grid.append(delayField, btnField);
+
+      // Row 3: Reorder, Duplicate, Test Click, Replace on Page, Done
+      const actBar = document.createElement('div');
+      actBar.className = 'editor-actions';
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'editor-act-btn';
+      upBtn.title = 'Posunout výš';
+      upBtn.textContent = '↑';
+      upBtn.disabled = i === 0;
+      upBtn.addEventListener('click', async () => {
+        if (i === 0) return;
+        const arr = profile.targets;
+        [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
+        await save();
+        render();
+      });
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'editor-act-btn';
+      downBtn.title = 'Posunout níž';
+      downBtn.textContent = '↓';
+      downBtn.disabled = i === targets.length - 1;
+      downBtn.addEventListener('click', async () => {
+        if (i >= targets.length - 1) return;
+        const arr = profile.targets;
+        [arr[i], arr[i + 1]] = [arr[i + 1], arr[i]];
+        await save();
+        render();
+      });
+
+      const dupBtn = document.createElement('button');
+      dupBtn.type = 'button';
+      dupBtn.className = 'editor-act-btn';
+      dupBtn.title = 'Vytvořit kopii tohoto cíle';
+      dupBtn.textContent = '⧉ Kopie';
+      dupBtn.addEventListener('click', async () => {
+        const copy = S.normalizeTarget({
+          ...t,
+          id: undefined,
+          label: `${t.label} (kopie)`.slice(0, 48),
+        });
+        profile.targets.splice(i + 1, 0, copy);
+        editingTargetId = copy.id;
+        await save();
+        render();
+      });
+
+      const testBtn = document.createElement('button');
+      testBtn.type = 'button';
+      testBtn.className = 'editor-act-btn cyan';
+      testBtn.title = 'Zkušebně jednou klikne na stránce';
+      testBtn.textContent = '⚡ Zkusit klik';
+      testBtn.addEventListener('click', () => {
+        showError('');
+        chrome.runtime.sendMessage(
+          { type: 'AC_TO_TAB', payload: { type: 'AC_TEST_CLICK', target: t } },
+          (res) => {
+            void chrome.runtime.lastError;
+            if (!res || !res.ok || !res.clicked) {
+              showError(formatTabError(res, 'Tlačítko se nepodařilo najít ani kliknout.'));
+              return;
+            }
+            const prev = testBtn.textContent;
+            testBtn.textContent = '✓ Kliknuto';
+            setTimeout(() => {
+              if (testBtn.isConnected) testBtn.textContent = prev;
+            }, 1400);
+          }
+        );
+      });
+
+      const replaceBtn = document.createElement('button');
+      replaceBtn.type = 'button';
+      replaceBtn.className = 'editor-act-btn';
+      replaceBtn.title = 'Vyber jiné tlačítko přímo na stránce';
+      replaceBtn.textContent = '🔄 Změnit na stránce';
+      replaceBtn.addEventListener('click', () => {
+        triggerPick({ replaceTargetId: t.id, replaceLabel: t.label });
+      });
+
+      const doneBtn = document.createElement('button');
+      doneBtn.type = 'button';
+      doneBtn.className = 'editor-act-btn done';
+      doneBtn.title = 'Uložit a zavřít úpravy';
+      doneBtn.textContent = '✓ Hotovo';
+      doneBtn.addEventListener('click', () => {
+        editingTargetId = null;
+        render();
+      });
+
+      actBar.append(upBtn, downBtn, dupBtn, testBtn, replaceBtn, doneBtn);
+      editor.append(nameField, grid, actBar);
+      card.appendChild(editor);
+    }
+
+    list.appendChild(card);
   });
 }
 
@@ -737,10 +1044,15 @@ el('profile-chip').addEventListener('click', () => switchTab('settings'));
 el('smart-config-btn').addEventListener('click', () => switchTab('workflow'));
 
 // --- Actions ---
-function triggerPick() {
+function triggerPick(options = {}) {
   showError('');
+  const payload = { type: 'AC_START_PICKER' };
+  if (options && typeof options === 'object' && options.replaceTargetId) {
+    payload.replaceTargetId = options.replaceTargetId;
+    payload.replaceLabel = options.replaceLabel || '';
+  }
   chrome.runtime.sendMessage(
-    { type: 'AC_TO_TAB', payload: { type: 'AC_START_PICKER' } },
+    { type: 'AC_TO_TAB', payload },
     (res) => {
       void chrome.runtime.lastError;
       if (!res || !res.ok) {
@@ -858,13 +1170,14 @@ el('hud-toggle-btn').addEventListener('click', () => {
 });
 
 // Main tab quickstart / summary buttons
-el('qs-pick-btn').addEventListener('click', triggerPick);
+el('qs-pick-btn').addEventListener('click', () => triggerPick());
 el('qs-record-btn').addEventListener('click', triggerRecord);
-el('quick-pick-btn').addEventListener('click', triggerPick);
+el('quick-pick-btn').addEventListener('click', () => triggerPick());
 el('quick-edit-btn').addEventListener('click', () => switchTab('targets'));
 
 // Targets tab
-el('picker-btn').addEventListener('click', triggerPick);
+el('picker-btn').addEventListener('click', () => triggerPick());
+el('targets-record-btn').addEventListener('click', triggerRecord);
 
 el('clear-targets-btn').addEventListener('click', async () => {
   const btn = el('clear-targets-btn');
@@ -877,42 +1190,9 @@ el('clear-targets-btn').addEventListener('click', async () => {
     return;
   }
   resetTwoTapButton(btn, 'targets', 'Smazat vše');
+  editingTargetId = null;
   getProfile().targets = [];
   await save();
-  render();
-});
-
-el('add-manual-btn').addEventListener('click', () => {
-  el('manual-form').hidden = !el('manual-form').hidden;
-  if (!el('manual-form').hidden) el('manual-label').focus();
-});
-
-el('manual-cancel').addEventListener('click', () => {
-  el('manual-form').hidden = true;
-});
-
-el('manual-save').addEventListener('click', async () => {
-  const label = el('manual-label').value.trim() || 'Ruční cíl';
-  const selector = el('manual-selector').value.trim();
-  if (!selector) {
-    showError('Zadej CSS selektor (např. #tlacitko).');
-    return;
-  }
-  showError('');
-  const p = getProfile();
-  const t = S.normalizeTarget({
-    label,
-    selector,
-    intervalMs: p.intervalMs,
-    fallbacks: [],
-    onMissing: 'default',
-    enabled: true,
-  });
-  p.targets.push(t);
-  await save();
-  el('manual-label').value = '';
-  el('manual-selector').value = '';
-  el('manual-form').hidden = true;
   render();
 });
 
@@ -1207,6 +1487,7 @@ function pollStatus() {
       void chrome.runtime.lastError;
       if (res && typeof res.running === 'boolean') {
         const prevStep = runtime.activeStepIndex;
+        const prevRunning = runtime.running;
         runtime = { ...runtime, ...res };
         if (res.windowId) cachedWindowId = res.windowId;
         const nextUrl = res.tabUrl || res.pageUrl || '';
@@ -1216,8 +1497,16 @@ function pollStatus() {
           return;
         }
         renderStatusOnly();
-        if (prevStep !== runtime.activeStepIndex && el('panel-workflow').classList.contains('active')) {
-          renderWorkflow(getProfile());
+        if (prevStep !== runtime.activeStepIndex || prevRunning !== runtime.running) {
+          if (el('panel-workflow').classList.contains('active')) {
+            renderWorkflow(getProfile());
+          }
+          el('target-list')
+            .querySelectorAll('.target-card')
+            .forEach((card) => {
+              const idx = Number(card.dataset.targetIndex);
+              card.classList.toggle('active-step', runtime.running && runtime.activeStepIndex === idx);
+            });
         }
       }
     }
@@ -1227,10 +1516,19 @@ function pollStatus() {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.acConfig && changes.acConfig.newValue) {
     const incomingJson = JSON.stringify(changes.acConfig.newValue);
-    if (incomingJson === lastSavedJson) return;
+    const selfIdx = recentSelfWrites.indexOf(incomingJson);
+    if (selfIdx !== -1) {
+      recentSelfWrites.splice(selfIdx, 1);
+      return;
+    }
+    if (incomingJson === lastSavedJson || saveInFlight > 0) return;
     cfg = S.migrateConfig(changes.acConfig.newValue);
     lastSavedJson = JSON.stringify(cfg);
-    render();
+    const activeInEditor =
+      editingTargetId &&
+      document.activeElement &&
+      document.activeElement.closest('.target-editor');
+    if (!activeInEditor) render();
   }
 });
 

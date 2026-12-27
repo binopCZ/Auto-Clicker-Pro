@@ -28,6 +28,9 @@
       inShadow: Boolean(t.inShadow || String(t.selector || '').includes('>>>')),
       intervalMs: clampNumber(t.intervalMs, 20, 10000, 100),
       useCustomInterval: Boolean(t.useCustomInterval),
+      button: ['default', 'left', 'double', 'right', 'middle'].includes(t.button)
+        ? t.button
+        : 'default',
       enabled: t.enabled !== undefined ? Boolean(t.enabled) : true,
       condition: ['always', 'visible', 'wait_visible', 'text_match'].includes(t.condition)
         ? t.condition

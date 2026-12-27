@@ -1,4 +1,4 @@
-Auto Clicker v3.2 — Chrome Manifest V3 Rozšíření
+Auto Clicker v3.3 — Chrome Manifest V3 Rozšíření
 ==================================================
 
 Jak nainstalovat do Chrome / Edge / Brave:
@@ -14,17 +14,13 @@ Jak začít během 10 sekund:
    zobrazí se u nich čísla 1, 2, 3… Na konci klikněte na "Hotovo" (nebo ESC).
 4. Nastavte pauzu a klikněte na "Spustit" (Alt+Shift+S).
 
-Novinky ve verzi 3.2:
-- Průběžný výběr více cílů najednou (bez opakovaného otevírání okna!)
-  s očíslovanými značkami na stránce, tlačítky Zpět (Ctrl+Z), Hotovo i Zrušit
-- Viditelné a přehledné nastavení posouvání stránky (Scroll) pro režim Chytrý:
-  - směr (dolů / nahoru / oběma směry), krok (px), počet pokusů, čekání (ms)
-  - automatické posunutí na cíl před kliknutím + tlačítko "Zkusit scroll"
-  - podpora i vnitřních posouvatelných panelů (SPA weby)
-- Zpět (Undo) také při nahrávání kroků makra
-- Bezpečné dvoukrokové mazání ("Smazat vše" → "Opravdu?")
-- Opravy psaní čísel a focusu v polích (žádné přeskakování kurzoru)
-- Původní vlajková sada ikon přímo v záhlaví aplikace
+Novinky ve verzi 3.3:
+- Nový přehledný editor cílů (tlačítko ✎ nebo kliknutí na název cíle):
+  - úprava názvu, vlastní pauzy po kliknutí i tlačítka myši (Levé / Dvojklik / Pravé / Kolečko)
+  - změna pořadí (↑ / ↓), rychlé duplikování (Kopie) a test kliknutí přímo na stránce (⚡ Zkusit klik)
+  - nahrazení vybraného tlačítka jiným přímo na stránce (🔄 Změnit na stránce)
+- Odstraněno složité ruční zadávání CSS selektorů — vše funguje kliknutím na stránce
+- Čistší karty cílů v češtině bez technických kódů
 
 Klávesové zkratky:
 - Spustit / Zastavit: Alt+Shift+S
