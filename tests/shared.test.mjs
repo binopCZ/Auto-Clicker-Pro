@@ -64,3 +64,15 @@ test('mouseButtonState exposes the correct button and pressed-button bitmask', (
   assert.deepEqual(AC.mouseButtonState('middle'), { button: 1, buttons: 4 });
   assert.deepEqual(AC.mouseButtonState('default'), { button: 0, buttons: 1 });
 });
+
+test('new profiles use a 50ms interval and fixed timing by default', () => {
+  const profile = AC.createProfile();
+  assert.equal(profile.intervalMs, 50);
+  assert.equal(profile.jitterMs, 0);
+});
+
+test('missing target intervals default to 50ms', () => {
+  const target = AC.normalizeTarget({ selector: '#target' });
+  assert.equal(target.intervalMs, 50);
+  assert.equal(target.fixedInterval, false);
+});
