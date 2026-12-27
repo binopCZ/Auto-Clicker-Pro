@@ -52,3 +52,11 @@ test('sampleDelay never returns a value below the 20ms minimum', () => {
     }
   }
 });
+
+test('mouseButtonState exposes the correct button and pressed-button bitmask', () => {
+  assert.deepEqual(AC.mouseButtonState('left'), { button: 0, buttons: 1 });
+  assert.deepEqual(AC.mouseButtonState('double'), { button: 0, buttons: 1 });
+  assert.deepEqual(AC.mouseButtonState('right'), { button: 2, buttons: 2 });
+  assert.deepEqual(AC.mouseButtonState('middle'), { button: 1, buttons: 4 });
+  assert.deepEqual(AC.mouseButtonState('default'), { button: 0, buttons: 1 });
+});
