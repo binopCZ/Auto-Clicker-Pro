@@ -1,4 +1,4 @@
-/* Auto Clicker v4.1 — Popup & Side Panel Controller */
+/* Auto Clicker v4.2.0 — Popup & Side Panel Controller */
 const S = globalThis.ACShared;
 const I18N = globalThis.ACI18n;
 
@@ -79,7 +79,7 @@ function formatTabError(res, fallback) {
   if (res.error === 'file-restricted') return tr('errFileRestricted');
   if (res.error === 'no-tab') return tr('errNoTab');
   if (res.error === 'inject-failed') return tr('errInjectFailed');
-  if (res.error === 'debugger-failed') return tr('errDebuggerFailed');
+  if (res.error === 'active-tab-required') return tr('errActiveTabRequired');
   return fallback || tr('errActionFailed');
 }
 
@@ -791,7 +791,6 @@ function render() {
   el('stop-on-move-toggle').checked = Boolean(profile.stopOnMove);
   el('stop-on-esc-toggle').checked = profile.stopOnEsc !== false;
   el('offset-toggle').checked = Boolean(profile.humanOffset);
-  el('trusted-click-toggle').checked = Boolean(profile.trustedClick);
   el('hud-pref-toggle').checked = Boolean(profile.showHud);
   el('ripple-toggle').checked = Boolean(profile.showRipple);
   el('sound-toggle').checked = Boolean(profile.soundEnabled);
@@ -1167,11 +1166,6 @@ el('stop-on-esc-toggle').addEventListener('change', async (e) => {
 
 el('offset-toggle').addEventListener('change', async (e) => {
   getProfile().humanOffset = e.target.checked;
-  await save();
-});
-
-el('trusted-click-toggle').addEventListener('change', async (e) => {
-  getProfile().trustedClick = e.target.checked;
   await save();
 });
 

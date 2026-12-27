@@ -1,10 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Auto Clicker",
-  "version": "4.1.0",
-  "description": "Local Chrome auto-clicker with multi-target picking, Trusted Click mode, macro recording, profiles, and Mini-HUD.",
-  "permissions": ["activeTab", "storage", "scripting", "sidePanel", "debugger"],
-  "host_permissions": ["<all_urls>"],
+  "version": "4.2.0",
+  "description": "Local Chrome auto-clicker with multi-target selection, macro recording, per-site profiles, and on-demand access to the active tab.",
+  "permissions": ["activeTab", "storage", "scripting", "sidePanel"],
   "commands": {
     "toggle-clicking": {
       "suggested_key": { "default": "Alt+Shift+S" },
@@ -26,7 +25,7 @@
   "background": { "service_worker": "background.js" },
   "side_panel": { "default_path": "popup.html?view=sidepanel" },
   "action": {
-    "default_title": "Auto Clicker v4.1",
+    "default_title": "Auto Clicker v4.2.0",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -38,12 +37,5 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  },
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["shared.js", "i18n.js", "content.js"],
-      "run_at": "document_idle"
-    }
-  ]
+  }
 }

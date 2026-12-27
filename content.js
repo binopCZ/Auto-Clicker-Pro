@@ -1,4 +1,4 @@
-/* Auto Clicker v4.1 — Content Engine, Multi-Target Picker, Recorder, Safety Guards & Mini-HUD */
+/* Auto Clicker v4.2.0 — Content Engine, Multi-Target Picker, Recorder, Safety Guards & Mini-HUD */
 (() => {
   if (typeof window.__acV3Alive === 'function') {
     try {
@@ -59,7 +59,6 @@
 
   let lastRippleAt = 0;
   let activeRipples = 0;
-  let trustedSuppress = null;
   const styleVisibilityCache = new WeakMap();
 
   let audioCtx = null;
@@ -624,11 +623,6 @@
     });
   }
 
-  function suppressTrustedMove(x, y) {
-    trustedSuppress = { x, y, until: performance.now() + 200 };
-    lastTrustedPos = { x, y };
-  }
-
   function recordClickTelemetry() {
     const now = performance.now();
     totalClicks += 1;
@@ -658,31 +652,6 @@
 
     const rawX = Math.round(rect.left + rect.width / 2 + offsetX);
     const rawY = Math.round(rect.top + rect.height / 2 + offsetY);
-
-    if (profile.trustedClick) {
-      const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
-      const vh = window.innerHeight || document.documentElement.clientHeight || 800;
-      const x = Math.max(1, Math.min(vw - 2, rawX));
-      const y = Math.max(1, Math.min(vh - 2, rawY));
-      suppressTrustedMove(x, y);
-      return chrome.runtime
-        .sendMessage({ type: 'AC_TRUSTED_CLICK', x, y, button: effectiveButton })
-        .then((res) => {
-          if (!res || !res.ok) {
-            if (res && res.error === 'already-attached' && running) {
-              showToast(tr('toastDebuggerFailed'), '#ef4444');
-              stopEngine(profile);
-            }
-            return false;
-          }
-          if (profile.showRipple || !countTelemetry) {
-            showRipple(x, y, countTelemetry ? '#10b981' : '#06b6d4', countTelemetry);
-          }
-          if (countTelemetry) recordClickTelemetry();
-          return true;
-        })
-        .catch(() => false);
-    }
 
     const x = rawX;
     const y = rawY;
@@ -958,18 +927,10 @@
 
   // --- Safety Guards: ESC & Trusted Mouse Movement ---
   let lastTrustedPos = null;
-  let debuggerAttachedHere = false;
   window.addEventListener(
     'pointermove',
     (e) => {
       if (e.isTrusted) {
-        if (
-          trustedSuppress &&
-          performance.now() < trustedSuppress.until &&
-          Math.hypot(e.clientX - trustedSuppress.x, e.clientY - trustedSuppress.y) <= 4
-        ) {
-          return;
-        }
         lastTrustedPos = { x: e.clientX, y: e.clientY };
       }
     },
@@ -1003,14 +964,6 @@
     const onMove = (e) => {
       if (!running || token !== curToken || paused || !profile.stopOnMove) return;
       if (!e.isTrusted) return;
-      if (
-        trustedSuppress &&
-        performance.now() < trustedSuppress.until &&
-        Math.hypot(e.clientX - trustedSuppress.x, e.clientY - trustedSuppress.y) <= 4
-      ) {
-        baseline = { x: e.clientX, y: e.clientY };
-        return;
-      }
       if (!armed || performance.now() < armAt) {
         baseline = { x: e.clientX, y: e.clientY };
         return;
@@ -1053,41 +1006,6 @@
 
   let activeGuardHandle = null;
 
-  function releaseTrustedDebugger() {
-    if (!debuggerAttachedHere) return;
-    debuggerAttachedHere = false;
-    trustedSuppress = null;
-    try {
-      const p = chrome.runtime.sendMessage({ type: 'AC_DEBUGGER_DETACH' });
-      if (p && p.catch) p.catch(() => {});
-    } catch (_) {}
-  }
-
-  async function ensureTrustedDebugger(profile, curToken) {
-    if (!profile || !profile.trustedClick) return true;
-    try {
-      const res = await chrome.runtime.sendMessage({ type: 'AC_DEBUGGER_ATTACH' });
-      if (!running || token !== curToken) {
-        if (res && res.ok) {
-          debuggerAttachedHere = true;
-          releaseTrustedDebugger();
-        }
-        return false;
-      }
-      if (!res || !res.ok) {
-        showToast(tr('toastDebuggerFailed'), '#ef4444');
-        stopEngine(profile);
-        return false;
-      }
-      debuggerAttachedHere = true;
-      return true;
-    } catch (_) {
-      showToast(tr('toastDebuggerFailed'), '#ef4444');
-      stopEngine(profile);
-      return false;
-    }
-  }
-
   function stopEngine(profile = activeProfile) {
     const wasRunning = running;
     running = false;
@@ -1100,7 +1018,6 @@
     detachSafetyGuards();
     hideCountdownOverlay();
     stopSparkSampler();
-    releaseTrustedDebugger();
     if (profile && Object.keys(sessionHeals).length) {
       const snapshot = { ...sessionHeals };
       sessionHeals = {};
@@ -1198,22 +1115,12 @@
         hideCountdownOverlay();
         activeAction = '';
         countdownLeft = 0;
-        if (profile.trustedClick) {
-          const attached = await ensureTrustedDebugger(profile, curToken);
-          if (!attached) return;
-        }
         runClickLoops(profile, allTargets, activeTargets, curToken, guards);
       })();
 
       return buildStatus();
     }
 
-    if (profile.trustedClick) {
-      const attached = await ensureTrustedDebugger(profile, curToken);
-      if (!attached) {
-        return { ...buildStatus(), error: 'debugger-failed' };
-      }
-    }
 
     runClickLoops(profile, allTargets, activeTargets, curToken, guards);
     return buildStatus();
@@ -2310,12 +2217,6 @@
       } catch (_) {}
     }
     const ok = await performClick(res.el, profile, true, target, false);
-    if (profile.trustedClick && !running) {
-      try {
-        const p = chrome.runtime.sendMessage({ type: 'AC_DEBUGGER_DETACH' });
-        if (p && p.catch) p.catch(() => {});
-      } catch (_) {}
-    }
     if (ok) {
       showToast(tr('toastTestClickOk', { label: target.label }), '#06b6d4');
     } else {
@@ -2401,9 +2302,6 @@
     }
 
     if (msg.type === 'AC_STOP') {
-      if (msg.reason === 'debugger-canceled' && running) {
-        showToast(tr('toastDebuggerCanceled'), '#f59e0b');
-      }
       stopEngine();
       sendResponse(buildStatus());
       return true;
@@ -2446,7 +2344,6 @@
     detachSafetyGuards();
     hideCountdownOverlay();
     stopSparkSampler();
-    releaseTrustedDebugger();
     if (stopPickerFn) try { stopPickerFn(true); } catch (_) {}
     if (stopRecordFn) try { stopRecordFn(false); } catch (_) {}
     if (hudHost) try { hudHost.remove(); } catch (_) {}
