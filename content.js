@@ -1,4 +1,4 @@
-/* Auto Clicker v3.4 — Content Engine, Multi-Target Picker, Recorder, Safety Guards & Mini-HUD */
+/* Auto Clicker v4.0 — Content Engine, Multi-Target Picker, Recorder, Safety Guards & Mini-HUD */
 (() => {
   if (typeof window.__acV3Alive === 'function') {
     try {
@@ -591,23 +591,31 @@
       button: btnCode,
     };
 
-    try {
-      el.dispatchEvent(new PointerEvent('pointerdown', common));
-      el.dispatchEvent(new MouseEvent('mousedown', common));
-      el.dispatchEvent(new PointerEvent('pointerup', common));
-      el.dispatchEvent(new MouseEvent('mouseup', common));
+    const dispatchPress = (detail = 1) => {
+      const eventInit = { ...common, detail };
+      el.dispatchEvent(new PointerEvent('pointerdown', eventInit));
+      el.dispatchEvent(new MouseEvent('mousedown', eventInit));
+      el.dispatchEvent(new PointerEvent('pointerup', eventInit));
+      el.dispatchEvent(new MouseEvent('mouseup', eventInit));
+    };
 
-      if (effectiveButton === 'right') {
-        el.dispatchEvent(new MouseEvent('contextmenu', common));
-      } else if (effectiveButton === 'middle') {
-        el.dispatchEvent(new MouseEvent('auxclick', common));
-      } else if (effectiveButton === 'double') {
-        if (typeof el.click === 'function') el.click();
-        else el.dispatchEvent(new MouseEvent('click', common));
-        el.dispatchEvent(new MouseEvent('dblclick', common));
+    try {
+      if (effectiveButton === 'double') {
+        // Keep the event sequence consistent: two presses, two clicks, then dblclick.
+        for (let clickIndex = 1; clickIndex <= 2; clickIndex += 1) {
+          dispatchPress(clickIndex);
+          el.dispatchEvent(new MouseEvent('click', { ...common, detail: clickIndex }));
+        }
+        el.dispatchEvent(new MouseEvent('dblclick', { ...common, detail: 2 }));
       } else {
-        if (typeof el.click === 'function') el.click();
-        else el.dispatchEvent(new MouseEvent('click', common));
+        dispatchPress();
+        if (effectiveButton === 'right') {
+          el.dispatchEvent(new MouseEvent('contextmenu', common));
+        } else if (effectiveButton === 'middle') {
+          el.dispatchEvent(new MouseEvent('auxclick', { ...common, detail: 1 }));
+        } else {
+          el.dispatchEvent(new MouseEvent('click', { ...common, detail: 1 }));
+        }
       }
     } catch (_) {
       return false;
