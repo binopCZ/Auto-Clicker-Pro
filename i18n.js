@@ -1,4 +1,4 @@
-/* Auto Clicker v4.0.2.2 — Multi-Language Localization (EN, ES, DE, CS) */
+/* Auto Clicker v4.0.2 — Multi-Language Localization (EN, ES, DE, CS) */
 (() => {
   const SUPPORTED_LANGS = ['en', 'es', 'de', 'cs'];
 
@@ -18,7 +18,7 @@
 
   const STRINGS = {
     en: {
-      appTitle: 'Auto Clicker v4.0',
+      appTitle: 'Auto Clicker v4.0.2',
       // Header & Status
       profileChipTitle: 'Active profile (click to switch or manage)',
       profileChipMatched: 'Profile “{name}” auto-selected for this site',
@@ -148,7 +148,7 @@
       btnRightLong: 'Right click',
       btnMiddleLong: 'Middle click',
       jitterTypeLabel: 'Pause randomness',
-      jitterGaussian: 'Natural (human)',
+      jitterGaussian: 'Gaussian variation',
       jitterUniform: 'Uniform',
       maxClicksLabel: 'Stop after clicks (0 = ∞)',
       maxDurationLabel: 'Stop after seconds (0 = ∞)',
@@ -257,7 +257,7 @@
     },
 
     es: {
-      appTitle: 'Auto Clicker v4.0',
+      appTitle: 'Auto Clicker v4.0.2',
       profileChipTitle: 'Perfil activo (clic para cambiar o gestionar)',
       profileChipMatched: 'Perfil «{name}» elegido automáticamente para esta web',
       profileChipActive: 'Perfil activo: {name}',
@@ -380,7 +380,7 @@
       btnRightLong: 'Clic derecho',
       btnMiddleLong: 'Rueda (central)',
       jitterTypeLabel: 'Pausas aleatorias',
-      jitterGaussian: 'Natural (humano)',
+      jitterGaussian: 'Variación gaussiana',
       jitterUniform: 'Uniforme',
       maxClicksLabel: 'Parar tras clics (0 = ∞)',
       maxDurationLabel: 'Parar tras seg. (0 = ∞)',
@@ -486,7 +486,7 @@
     },
 
     de: {
-      appTitle: 'Auto Clicker v4.0',
+      appTitle: 'Auto Clicker v4.0.2',
       profileChipTitle: 'Aktives Profil (klicken zum Wechseln oder Verwalten)',
       profileChipMatched: 'Profil „{name}“ automatisch für diese Seite gewählt',
       profileChipActive: 'Aktives Profil: {name}',
@@ -609,7 +609,7 @@
       btnRightLong: 'Rechtsklick',
       btnMiddleLong: 'Mausrad (Mitte)',
       jitterTypeLabel: 'Zufallspausen',
-      jitterGaussian: 'Natürlich (menschlich)',
+      jitterGaussian: 'Gaußsche Variation',
       jitterUniform: 'Gleichmäßig',
       maxClicksLabel: 'Stopp nach Klicks (0 = ∞)',
       maxDurationLabel: 'Stopp nach Sek. (0 = ∞)',
@@ -715,7 +715,7 @@
     },
 
     cs: {
-      appTitle: 'Auto Clicker v4.0',
+      appTitle: 'Auto Clicker v4.0.2',
       profileChipTitle: 'Aktivní profil (klikni pro změnu nebo správu)',
       profileChipMatched: 'Profil „{name}“ automaticky vybrán podle adresy stránky',
       profileChipActive: 'Aktivní profil: {name}',
@@ -839,7 +839,7 @@
       btnRightLong: 'Pravé kliknutí',
       btnMiddleLong: 'Kolečko (střední)',
       jitterTypeLabel: 'Náhodné pauzy',
-      jitterGaussian: 'Přirozené (lidské)',
+      jitterGaussian: 'Gaussova odchylka',
       jitterUniform: 'Rovnoměrné',
       maxClicksLabel: 'Stop po klikách (0 = stále)',
       maxDurationLabel: 'Stop po čase v s (0 = stále)',
