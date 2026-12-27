@@ -1,4 +1,4 @@
-/* Auto Clicker v4.1 — Shared Config, Migration & Helpers */
+/* Auto Clicker v4.2.0 — Shared Config, Migration & Helpers */
 (() => {
   function clampNumber(val, min, max, fallback) {
     const n = Number(val);
@@ -58,7 +58,6 @@
       jitterMs: clampNumber(overrides.jitterMs, 0, 500, 0),
       jitterType: overrides.jitterType === 'uniform' ? 'uniform' : 'gaussian',
       humanOffset: overrides.humanOffset !== undefined ? Boolean(overrides.humanOffset) : true,
-      trustedClick: Boolean(overrides.trustedClick),
       button: ['left', 'double', 'right', 'middle'].includes(overrides.button)
         ? overrides.button
         : 'left',
