@@ -1329,10 +1329,48 @@ html[data-theme="light"] kbd {
   animation: pulse 1.1s ease-in-out infinite;
 }
 
-.privacy {
+.footer-credit {
   text-align: center;
   font-size: 10.5px;
   color: var(--muted);
+}
+
+.author-link {
+  color: var(--accent-bright);
+  text-decoration: underline;
+  text-decoration-color: rgba(16, 185, 129, 0.45);
+  text-underline-offset: 2px;
+  transition: color 140ms ease, text-decoration-color 140ms ease;
+}
+
+.author-link strong {
+  font-weight: 800;
+}
+
+.author-link:hover {
+  color: var(--text-strong);
+  text-decoration-color: var(--accent-bright);
+}
+
+.lang-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lang-row label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.lang-row select {
+  width: 124px;
+  flex-shrink: 0;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
 .mono {
