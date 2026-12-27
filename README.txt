@@ -1,5 +1,5 @@
-Auto Clicker v3.0 (2027 Edition) — Chrome Manifest V3 Rozšíření
-================================================================
+Auto Clicker v3.1 — Chrome Manifest V3 Rozšíření
+==================================================
 
 Jak nainstalovat do Chrome / Edge / Brave:
 1. Stáhněte nebo rozbalte složku repozitáře v počítači.
@@ -7,23 +7,25 @@ Jak nainstalovat do Chrome / Edge / Brave:
 3. Zapněte "Režim pro vývojáře" (vpravo nahoře).
 4. Klikněte na "Načíst rozbalené" a vyberte složku Auto_Klik2027.
 
-Co je nového ve verzi 3.0:
-- Vlajkové tmavé (Obsidian) i světlé rozhraní s živým grafem CPS (sparkline)
-- Anti-drift časovač s měřením reálného driftu (ms)
-- Humanizace klikání (Gaussova křivka / rovnoměrné rozdělení + mikro-posun)
-- Chytré Auto-heal selektory (data-testid, ID, ARIA, text, XPath, Shadow DOM)
-- Ukazatel stability cílů (%) a zvýraznění prvku na stránce
-- Záložka Workflow s podmínkami (Pokud viditelné, Počkat, Obsahuje text, Scroll & retry)
-- Záznam makra přímo ze stránky (tlačítko ●)
-- Profily podle URL s automatickým přepínáním + Export / Import JSON
-- Podpora Chrome Side Panel (boční panel)
-- Živý přetažitelný Mini-HUD přímo na stránce (izolovaný Shadow DOM)
-- Pauza / Obnovení bez ztráty počítadla a grafu
+Jak začít během 10 sekund:
+1. Otevřete stránku, na které chcete klikat, a klikněte na ikonu Auto Clicker.
+2. Na úvodní obrazovce klikněte na "+ Vybrat tlačítko" (nebo "● Nahrát kroky" pro více kliknutí za sebou).
+3. Na stránce klikněte na požadované tlačítko.
+4. Zvolte rychlost (např. 100 ms = 10 kliků za sekundu) a klikněte na "Spustit".
+
+Hlavní funkce v3.1:
+- Jednoduché tmavé i světlé rozhraní (popup i boční panel prohlížeče)
+- Přirozený rytmus (náhodná odchylka kolem nastavené pauzy) a živý graf rychlosti
+- Chytré vyhledávání cílů (funguje i přes Shadow DOM a při drobné změně stránky)
+- Nahrávání posloupnosti kroků klikáním na stránce (tlačítko ●)
+- Workflow s podmínkami (počkat na tlačítko, hlídat text, posunout stránku, 1× nebo opakovaně)
+- Plovoucí Mini-HUD přímo na stránce (přetažitelný myší)
+- Profily pro různé weby + uložení a obnovení zálohy (JSON)
 
 Klávesové zkratky:
 - Spustit / Zastavit: Alt+Shift+S
-- Přidat chytrý cíl ze stránky: Alt+Shift+P (Escape zruší)
-- Pozastavit / Obnovit: Alt+Shift+X
-- Zobrazit / Skrýt Mini-HUD: Alt+Shift+H
+- Vybrat tlačítko na stránce: Alt+Shift+P (Escape zruší)
+- Pozastavit / Pokračovat: Alt+Shift+X
+- Plovoucí Mini-HUD: Alt+Shift+H
 
 100 % lokální běh, bez serverů, bez reklam a bez sledování.

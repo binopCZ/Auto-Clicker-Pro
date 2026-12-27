@@ -3,12 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Auto Clicker v3.0</title>
+  <title>Auto Clicker v3.1</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
   <div class="shell">
-    <!-- Ambient studio glow -->
     <div class="ambient-glow" aria-hidden="true"></div>
 
     <!-- Header -->
@@ -24,7 +23,7 @@
         <div class="brand-text">
           <div class="title-row">
             <h1>Auto Clicker</h1>
-            <span class="ver-badge">v3.0</span>
+            <span class="ver-badge">v3.1</span>
           </div>
           <div id="status-pill" class="status-pill">
             <span class="status-dot"></span>
@@ -34,7 +33,7 @@
       </div>
 
       <div class="header-actions">
-        <button id="profile-chip" class="profile-chip" type="button" title="Aktivní profil (klikni pro správu)">
+        <button id="profile-chip" class="profile-chip" type="button" title="Aktivní profil (klikni pro změnu nebo správu)">
           <span id="profile-chip-name">Výchozí</span>
         </button>
         <button id="theme-btn" class="icon-btn" type="button" title="Přepnout tmavý / světlý vzhled" aria-label="Přepnout vzhled">
@@ -43,7 +42,7 @@
             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
           </svg>
         </button>
-        <button id="sidepanel-btn" class="icon-btn" type="button" title="Otevřít v bočním panelu (Side Panel)" aria-label="Otevřít boční panel">
+        <button id="sidepanel-btn" class="icon-btn" type="button" title="Připnout do bočního panelu prohlížeče" aria-label="Otevřít boční panel">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
             <path d="M15 4v16"></path>
@@ -65,7 +64,7 @@
       <!-- Live Telemetry + Sparkline -->
       <section class="card telemetry-card">
         <div class="spark-wrap">
-          <svg id="sparkline-svg" viewBox="0 0 320 56" preserveAspectRatio="none" aria-hidden="true">
+          <svg id="sparkline-svg" viewBox="0 0 320 50" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id="spark-fill" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stop-color="#10b981" stop-opacity="0.34" />
@@ -74,42 +73,72 @@
             </defs>
             <path id="spark-area" d="" fill="url(#spark-fill)" />
             <path id="spark-line" d="" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-            <circle id="spark-dot" cx="316" cy="48" r="3.2" fill="#34d399" />
+            <circle id="spark-dot" cx="316" cy="44" r="3.2" fill="#34d399" />
           </svg>
         </div>
 
         <div class="metrics-grid">
-          <div class="metric-item">
+          <div class="metric-item" title="Počet kliknutí za sekundu">
             <div class="metric-val mono"><span id="cps-value">10.0</span><span class="unit"> / s</span></div>
             <div class="metric-label">Rychlost</div>
           </div>
           <div class="metric-divider"></div>
-          <div class="metric-item">
+          <div class="metric-item" title="Celkem kliknuto v tomto spuštění">
             <div class="metric-val mono" id="clicks-value">0</div>
             <div class="metric-label">Kliky</div>
           </div>
           <div class="metric-divider"></div>
-          <div class="metric-item">
+          <div class="metric-item" title="Skutečné zpoždění časovače oproti nastavenému intervalu">
             <div class="metric-val mono"><span id="drift-value">0.0</span><span class="unit"> ms</span></div>
-            <div class="metric-label">Drift</div>
+            <div class="metric-label">Zpoždění</div>
           </div>
         </div>
       </section>
 
-      <!-- Timing & Humanization -->
+      <!-- Beginner Quick-Start OR Active Targets Summary -->
+      <section id="quickstart-card" class="card quickstart-card">
+        <div class="qs-head">
+          <span class="qs-badge">Krok 1</span>
+          <span class="qs-title">Vyber na stránce, kam klikat</span>
+        </div>
+        <div class="btn-row-2">
+          <button id="qs-pick-btn" type="button" class="secondary-btn accent-outline">
+            + Vybrat tlačítko
+          </button>
+          <button id="qs-record-btn" type="button" class="secondary-btn">
+            ● Nahrát kroky
+          </button>
+        </div>
+      </section>
+
+      <section id="targets-summary-bar" class="card summary-bar" hidden>
+        <div class="summary-left">
+          <span class="summary-dot"></span>
+          <span id="targets-summary-text" class="summary-text">Vybrán 1 cíl</span>
+        </div>
+        <div class="summary-actions">
+          <button id="quick-pick-btn" class="tiny-btn accent" type="button">+ Přidat</button>
+          <button id="quick-edit-btn" class="tiny-btn" type="button">Upravit</button>
+        </div>
+      </section>
+
+      <!-- Timing & Natural Rhythm -->
       <section class="card timing-card">
         <div class="interval-row">
-          <label for="interval-input">Interval</label>
+          <div>
+            <label for="interval-input">Pauza</label>
+            <div class="sub-hint">Menší = rychlejší</div>
+          </div>
           <div class="interval-controls">
             <div class="input-suffix">
               <input id="interval-input" type="number" min="20" max="10000" step="10" value="100" />
               <span>ms</span>
             </div>
             <div class="presets">
-              <button type="button" data-ms="20">20</button>
-              <button type="button" data-ms="50">50</button>
-              <button type="button" data-ms="100">100</button>
-              <button type="button" data-ms="250">250</button>
+              <button type="button" data-ms="50" title="20 kliků za sekundu">50</button>
+              <button type="button" data-ms="100" title="10 kliků za sekundu">100</button>
+              <button type="button" data-ms="250" title="4 kliky za sekundu">250</button>
+              <button type="button" data-ms="500" title="2 kliky za sekundu">500</button>
             </div>
           </div>
         </div>
@@ -119,12 +148,13 @@
         <div class="jitter-row">
           <div class="jitter-left">
             <div class="field-head">
-              <label for="jitter-range">Humanizace</label>
+              <label for="jitter-range">Přirozený rytmus</label>
               <span id="jitter-readout" class="mono accent-text">±15 ms</span>
             </div>
             <input id="jitter-range" type="range" min="0" max="120" step="5" value="15" />
+            <div class="sub-hint">Mírně mění pauzy, aby klikání působilo lidsky</div>
           </div>
-          <div class="bell-wrap" title="Gaussovo rozdělení odchylky">
+          <div class="bell-wrap" title="Rozložení náhodné odchylky (Gaussova křivka)">
             <svg id="bell-svg" viewBox="0 0 74 34" aria-hidden="true">
               <defs>
                 <linearGradient id="bell-fill" x1="0" y1="0" x2="0" y2="1">
@@ -139,25 +169,28 @@
         </div>
       </section>
 
-      <!-- 3-way Mode Segmented Toggle -->
-      <div class="segmented-3" role="radiogroup" aria-label="Režim klikání">
-        <button type="button" data-mode="sequential" class="active">Sekvenční</button>
-        <button type="button" data-mode="parallel">Paralelní</button>
-        <button type="button" data-mode="conditional">Podmíněný</button>
-      </div>
-
-      <!-- Subtle quick HUD toggle row -->
-      <div class="mini-status-bar">
-        <span id="match-hint" class="micro-pill">Anti-drift · Lokálně</span>
-        <button id="hud-toggle-btn" class="link-btn" type="button">Mini-HUD</button>
+      <!-- 3-way Mode Segmented Toggle + Plain Explanation -->
+      <div class="mode-block">
+        <div class="segmented-3" role="radiogroup" aria-label="Způsob klikání">
+          <button type="button" data-mode="sequential" class="active">Postupně</button>
+          <button type="button" data-mode="parallel">Najednou</button>
+          <button type="button" data-mode="conditional">Chytrý</button>
+        </div>
+        <div class="mini-status-bar">
+          <span id="mode-explain" class="micro-pill">Kliká cíle jeden po druhém (1 → 2 → 3).</span>
+          <button id="hud-toggle-btn" class="link-btn" type="button" title="Zobrazí nebo skryje plovoucí ovládání přímo na stránce">Mini-HUD</button>
+        </div>
       </div>
     </main>
 
     <!-- TAB 2: Cíle -->
     <main id="panel-targets" class="panel">
       <div class="panel-top-row">
-        <span class="panel-title">Chytré cíle</span>
-        <span id="stability-badge" class="stability-badge">100 % stabilita</span>
+        <span class="panel-title">Vybraná tlačítka</span>
+        <div class="top-right-group">
+          <span id="stability-badge" class="stability-badge">Spolehlivé · 100 %</span>
+          <button id="clear-targets-btn" class="tiny-btn danger" type="button" hidden title="Smazat všechny cíle">Smazat vše</button>
+        </div>
       </div>
 
       <div id="target-list" class="target-list"></div>
@@ -167,83 +200,71 @@
           + Vybrat ze stránky
         </button>
         <button id="add-manual-btn" type="button" class="secondary-btn">
-          + Ručně
+          + Zadat ručně
         </button>
       </div>
 
-      <!-- Inline manual target composer -->
       <div id="manual-form" class="card manual-form" hidden>
         <input id="manual-label" type="text" placeholder="Název (např. Koupit)" />
-        <input id="manual-selector" type="text" placeholder="Selektor (např. #btn nebo [data-testid='buy'])" />
+        <input id="manual-selector" type="text" placeholder="CSS selektor (např. #tlacitko)" />
         <div class="btn-row-2">
           <button id="manual-save" type="button" class="mini-primary-btn">Přidat cíl</button>
           <button id="manual-cancel" type="button" class="mini-ghost-btn">Zrušit</button>
         </div>
       </div>
 
-      <div class="autoheal-bar">CSS · ARIA · XPath · Shadow DOM Auto-heal</div>
+      <div class="autoheal-bar">Chytré vyhledávání · funguje i při drobné změně stránky</div>
     </main>
 
     <!-- TAB 3: Workflow -->
     <main id="panel-workflow" class="panel">
-      <div class="panel-top-row">
-        <span class="panel-title">Workflow &amp; Podmínky</span>
-        <span id="wf-heal-badge" class="stability-badge cyan">Auto-heal 0×</span>
-      </div>
+      <section class="card wf-banner">
+        <label class="wf-switch-row">
+          <div>
+            <div class="section-label">Chytré podmínky</div>
+            <div class="sub-hint">Umí počkat na prvek, hlídat text nebo posunout stránku</div>
+          </div>
+          <input id="wf-cond-toggle" type="checkbox" />
+        </label>
+        <div class="card-sep"></div>
+        <div class="wf-cycle-row">
+          <label for="wf-cycles">Opakování seznamu</label>
+          <select id="wf-cycles">
+            <option value="0">Stále dokola</option>
+            <option value="1">Jen 1× průchod</option>
+            <option value="3">3× za sebou</option>
+            <option value="5">5× za sebou</option>
+            <option value="10">10× za sebou</option>
+          </select>
+        </div>
+      </section>
 
       <div id="workflow-list" class="workflow-list"></div>
 
       <div class="btn-row-2">
-        <button id="wf-record-btn" type="button" class="secondary-btn">● Nahrát makro</button>
-        <button id="wf-enable-cond-btn" type="button" class="secondary-btn accent-outline">Aktivovat režim</button>
+        <button id="wf-record-btn" type="button" class="secondary-btn">● Nahrát kroky</button>
+        <button id="wf-pick-btn" type="button" class="secondary-btn accent-outline">+ Přidat krok</button>
       </div>
-
-      <div class="autoheal-bar">CSS · ARIA · XPath Auto-heal</div>
     </main>
 
     <!-- TAB 4: Nastavení & Profily -->
     <main id="panel-settings" class="panel">
       <section class="card settings-card">
-        <div class="field-head">
-          <span class="section-label">Profily podle URL</span>
-          <div class="tiny-actions">
-            <button id="prof-add-btn" class="tiny-btn" type="button" title="Nový profil">+ Nový</button>
-            <button id="prof-dup-btn" class="tiny-btn" type="button" title="Duplikovat">Kopie</button>
-            <button id="prof-del-btn" class="tiny-btn danger" type="button" title="Smazat">Smazat</button>
-          </div>
-        </div>
-        <select id="profile-select"></select>
-        <div class="two-col">
-          <div class="field">
-            <label for="profile-name">Název</label>
-            <input id="profile-name" type="text" placeholder="Název profilu" />
-          </div>
-          <div class="field">
-            <label for="profile-url">URL pravidlo</label>
-            <input id="profile-url" type="text" placeholder="*://*.web.cz/*" />
-          </div>
-        </div>
-        <label class="toggle-row compact">
-          <span>Auto-přepínání podle URL</span>
-          <input id="auto-match-toggle" type="checkbox" checked />
-        </label>
-      </section>
-
-      <section class="card settings-card">
+        <span class="section-label">Klikání a limity</span>
         <div class="two-col">
           <div class="field">
             <label for="btn-type">Tlačítko myši</label>
             <select id="btn-type">
-              <option value="left">Levé</option>
+              <option value="left">Levé kliknutí</option>
               <option value="double">Dvojklik</option>
-              <option value="right">Pravé</option>
-              <option value="middle">Střední</option>
+              <option value="right">Pravé kliknutí</option>
+              <option value="middle">Kolečko (střední)</option>
             </select>
           </div>
           <div class="field">
-            <label for="jitter-type">Rozdělení</label>
+            <label for="jitter-type">Náhodné pauzy</label>
             <select id="jitter-type">
-              <option value="gaussian">Gaussova křivka</option>
+              <option value="gaussian">Přirozené (lidské)</option>
               <option value="uniform">Rovnoměrné</option>
             </select>
           </div>
@@ -251,44 +272,70 @@
 
         <div class="two-col">
           <div class="field">
-            <label for="max-clicks">Limit kliků (0=∞)</label>
+            <label for="max-clicks">Stop po počtu kliků (0 = stále)</label>
             <input id="max-clicks" type="number" min="0" max="1000000" value="0" />
           </div>
           <div class="field">
-            <label for="max-duration">Limit času (s)</label>
+            <label for="max-duration">Stop po čase v s (0 = stále)</label>
             <input id="max-duration" type="number" min="0" max="86400" value="0" />
           </div>
         </div>
 
         <label class="toggle-row compact">
-          <span>Lidský mikro-posun v tlačítku</span>
-          <input id="offset-toggle" type="checkbox" checked />
-        </label>
-        <label class="toggle-row compact">
-          <span>Živý Mini-HUD na stránce</span>
+          <span>Plovoucí ovládání na stránce (Mini-HUD)</span>
           <input id="hud-pref-toggle" type="checkbox" checked />
         </label>
         <label class="toggle-row compact">
-          <span>Efekt kliknutí (vlnka)</span>
+          <span>Zobrazit kroužek při kliknutí</span>
           <input id="ripple-toggle" type="checkbox" checked />
         </label>
         <label class="toggle-row compact">
-          <span>Zvukové signály</span>
+          <span>Pípnutí při startu a zastavení</span>
           <input id="sound-toggle" type="checkbox" />
+        </label>
+        <label class="toggle-row compact">
+          <span>Lehce měnit místo kliku v tlačítku</span>
+          <input id="offset-toggle" type="checkbox" checked />
+        </label>
+      </section>
+
+      <section class="card settings-card">
+        <div class="field-head">
+          <span class="section-label">Profily pro různé weby</span>
+          <div class="tiny-actions">
+            <button id="prof-add-btn" class="tiny-btn" type="button">+ Nový</button>
+            <button id="prof-dup-btn" class="tiny-btn" type="button">Kopie</button>
+            <button id="prof-del-btn" class="tiny-btn danger" type="button">Smazat</button>
+          </div>
+        </div>
+        <select id="profile-select"></select>
+        <div class="two-col">
+          <div class="field">
+            <label for="profile-name">Název profilu</label>
+            <input id="profile-name" type="text" placeholder="Např. Hra nebo E-shop" />
+          </div>
+          <div class="field">
+            <label for="profile-url">Pro web (nepovinné)</label>
+            <input id="profile-url" type="text" placeholder="např. *seznam.cz*" />
+          </div>
+        </div>
+        <label class="toggle-row compact">
+          <span>Automaticky přepínat profil podle webu</span>
+          <input id="auto-match-toggle" type="checkbox" checked />
         </label>
       </section>
 
       <div class="btn-row-2">
-        <button id="export-btn" type="button" class="secondary-btn">Export JSON</button>
-        <button id="import-btn" type="button" class="secondary-btn">Import JSON</button>
+        <button id="export-btn" type="button" class="secondary-btn">Uložit zálohu (JSON)</button>
+        <button id="import-btn" type="button" class="secondary-btn">Nahrát ze zálohy</button>
         <input id="import-file" type="file" accept="application/json" hidden />
       </div>
 
       <div class="shortcuts-grid">
-        <span>Start / Stop</span><kbd>Alt+Shift+S</kbd>
-        <span>Výběr cíle</span><kbd>Alt+Shift+P</kbd>
-        <span>Pauza / Obnovit</span><kbd>Alt+Shift+X</kbd>
-        <span>Mini-HUD</span><kbd>Alt+Shift+H</kbd>
+        <span>Spustit / Zastavit</span><kbd>Alt+Shift+S</kbd>
+        <span>Vybrat tlačítko na stránce</span><kbd>Alt+Shift+P</kbd>
+        <span>Pozastavit / Pokračovat</span><kbd>Alt+Shift+X</kbd>
+        <span>Plovoucí Mini-HUD</span><kbd>Alt+Shift+H</kbd>
       </div>
     </main>
 
@@ -300,17 +347,17 @@
           <span id="toggle-label">Spustit</span>
           <kbd id="toggle-kbd">Alt+Shift+S</kbd>
         </button>
-        <button id="pause-btn" type="button" class="pause-btn" hidden title="Pozastavit / Obnovit (Alt+Shift+X)" aria-label="Pozastavit">
+        <button id="pause-btn" type="button" class="pause-btn" hidden title="Pozastavit / Pokračovat (Alt+Shift+X)" aria-label="Pozastavit">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
             <rect x="6" y="5" width="4" height="14" rx="1"/>
             <rect x="14" y="5" width="4" height="14" rx="1"/>
           </svg>
         </button>
-        <button id="record-btn" type="button" class="record-btn" title="Nahrát makro kliků na stránce" aria-label="Nahrát makro">
+        <button id="record-btn" type="button" class="record-btn" title="Nahrát posloupnost kliknutí myší na stránce" aria-label="Nahrát kroky">
           <span class="rec-dot"></span>
         </button>
       </div>
-      <div class="privacy">100 % lokální · Manifest V3 · bez sledování</div>
+      <div class="privacy">100 % lokální · bez reklam · bez sledování</div>
     </footer>
   </div>
 

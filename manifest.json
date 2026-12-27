@@ -1,13 +1,16 @@
 {
   "manifest_version": 3,
-  "name": "Auto Clicker v3.0",
-  "version": "3.0.0",
-  "description": "Vlajkový lokální auto-clicker nové generace: chytré auto-heal selektory (CSS/ARIA/XPath/Shadow DOM), workflow podmínky, Gaussian jitter, anti-drift časování, profily podle URL, Side Panel a živý Mini-HUD.",
+  "name": "Auto Clicker",
+  "version": "3.1.0",
+  "description": "Jednoduchý a 100% lokální auto-clicker pro Chrome: chytré výběry tlačítek, záznam kroků, přirozený rytmus, plovoucí Mini-HUD a profily pro weby.",
   "permissions": [
     "activeTab",
     "storage",
     "scripting",
     "sidePanel"
+  ],
+  "host_permissions": [
+    "<all_urls>"
   ],
   "commands": {
     "toggle-clicking": {
@@ -20,7 +23,7 @@
       "suggested_key": {
         "default": "Alt+Shift+P"
       },
-      "description": "Vybrat nový chytrý cíl na stránce"
+      "description": "Vybrat nový cíl na stránce"
     },
     "toggle-pause": {
       "suggested_key": {
@@ -32,7 +35,7 @@
       "suggested_key": {
         "default": "Alt+Shift+H"
       },
-      "description": "Zobrazit nebo skrýt živý Mini-HUD na stránce"
+      "description": "Zobrazit nebo skrýt plovoucí Mini-HUD"
     }
   },
   "background": {
@@ -42,7 +45,7 @@
     "default_path": "popup.html?view=sidepanel"
   },
   "action": {
-    "default_title": "Auto Clicker v3.0",
+    "default_title": "Auto Clicker v3.1",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
