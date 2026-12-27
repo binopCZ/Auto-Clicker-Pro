@@ -516,11 +516,12 @@ html[data-theme="light"] .tab.active {
 
 .presets {
   display: flex;
-  gap: 3.5px;
+  gap: 3px;
+  flex-wrap: wrap;
 }
 
 .presets button {
-  padding: 5px 6.5px;
+  padding: 5px 5.5px;
   border-radius: 7px;
   border: 1px solid var(--border);
   background: var(--surface-2);
