@@ -76,3 +76,16 @@ test('missing target intervals default to 50ms', () => {
   assert.equal(target.intervalMs, 50);
   assert.equal(target.fixedInterval, false);
 });
+
+test('trustedClick defaults to false and preserves true override', () => {
+  assert.equal(AC.createProfile().trustedClick, false);
+  assert.equal(AC.createProfile({ trustedClick: true }).trustedClick, true);
+  const cfg = AC.migrateConfig({
+    version: 3,
+    lang: 'en',
+    activeProfileId: 'p1',
+    profiles: [{ id: 'p1', name: 'CPS', trustedClick: true }],
+  });
+  assert.equal(cfg.profiles[0].trustedClick, true);
+});
+

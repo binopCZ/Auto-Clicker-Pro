@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Auto Clicker v4.0.2</title>
+  <title>Auto Clicker v4.1</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -19,7 +19,7 @@
         <div class="brand-text">
           <div class="title-row">
             <h1>Auto Clicker</h1>
-            <span class="ver-badge">v4.0</span>
+            <span class="ver-badge">v4.1</span>
           </div>
           <div id="status-pill" class="status-pill">
             <span class="status-dot"></span>
@@ -268,6 +268,10 @@
         <label class="toggle-row compact">
           <span data-i18n="offsetLabel">Slightly vary click spot inside button</span>
           <input id="offset-toggle" type="checkbox" checked />
+        </label>
+        <label class="toggle-row compact" data-i18n-title="trustedClickTitle" title="Uses Chrome Debugger to send real browser mouse clicks (isTrusted: true) for CPS tests and strict sites. Chrome displays a debugging bar while active.">
+          <span data-i18n="trustedClickLabel">Trusted hardware click (CPS / anti-bot)</span>
+          <input id="trusted-click-toggle" type="checkbox" />
         </label>
       </section>
 

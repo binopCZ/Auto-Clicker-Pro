@@ -1,4 +1,4 @@
-/* Auto Clicker v4.0.2 — Multi-Language Localization (EN, ES, DE, CS) */
+/* Auto Clicker v4.1 — Multi-Language Localization (EN, ES, DE, CS) */
 (() => {
   const SUPPORTED_LANGS = ['en', 'es', 'de', 'cs'];
 
@@ -18,7 +18,7 @@
 
   const STRINGS = {
     en: {
-      appTitle: 'Auto Clicker v4.0.2',
+      appTitle: 'Auto Clicker v4.1',
       // Header & Status
       profileChipTitle: 'Active profile (click to switch or manage)',
       profileChipMatched: 'Profile “{name}” auto-selected for this site',
@@ -141,6 +141,8 @@
       rippleLabel: 'Show click ripple ring',
       soundLabel: 'Beep on start and stop',
       offsetLabel: 'Slightly vary click spot inside button',
+      trustedClickLabel: 'Trusted hardware click (CPS / anti-bot)',
+      trustedClickTitle: 'Uses Chrome Debugger to send real browser mouse clicks (isTrusted: true) for CPS tests and strict sites. Chrome displays a debugging bar while active.',
       defaultsSectionTitle: 'Defaults & Limits',
       btnTypeLabel: 'Mouse button',
       btnLeftLong: 'Left click',
@@ -184,6 +186,7 @@
       errFileRestricted: 'For local files (file://), enable “Allow access to file URLs” in chrome://extensions.',
       errNoTab: 'No active browser tab found.',
       errInjectFailed: 'Could not attach to the page. Refresh the page (F5) and try again.',
+      errDebuggerFailed: 'Trusted click mode could not attach (close DevTools on this tab and try again).',
       errActionFailed: 'Action failed.',
       errPick: 'Cannot pick elements on this page.',
       errRecord: 'Cannot record steps on this page.',
@@ -202,6 +205,8 @@
       toastMaxCycles: 'Done · completed {n}× repeats',
       toastStopEsc: 'Stopped with ESC key',
       toastStopMove: 'Safety guard: stopped by mouse move',
+      toastDebuggerFailed: 'Trusted click failed (close DevTools on this tab)',
+      toastDebuggerCanceled: 'Trusted click stopped (debugger closed)',
       toastResumed: 'Resuming clicks',
       toastPaused: 'Clicking paused',
       toastNotOnPage: 'This button is not on the current page',
@@ -257,7 +262,7 @@
     },
 
     es: {
-      appTitle: 'Auto Clicker v4.0.2',
+      appTitle: 'Auto Clicker v4.1',
       profileChipTitle: 'Perfil activo (clic para cambiar o gestionar)',
       profileChipMatched: 'Perfil «{name}» elegido automáticamente para esta web',
       profileChipActive: 'Perfil activo: {name}',
@@ -373,6 +378,8 @@
       rippleLabel: 'Mostrar onda al hacer clic',
       soundLabel: 'Sonido al iniciar y detener',
       offsetLabel: 'Variar ligeramente el punto del clic',
+      trustedClickLabel: 'Clic de hardware confiable (CPS / anti-bot)',
+      trustedClickTitle: 'Usa el depurador de Chrome para enviar clics reales (isTrusted: true) en tests de CPS y webs estrictas. Chrome muestra una barra de depuración mientras está activo.',
       defaultsSectionTitle: 'Opciones base y límites',
       btnTypeLabel: 'Botón del ratón',
       btnLeftLong: 'Clic izquierdo',
@@ -414,6 +421,7 @@
       errFileRestricted: 'Para archivos locales (file://), activa «Permitir acceso a URL de archivo» en chrome://extensions.',
       errNoTab: 'No se encontró ninguna pestaña activa.',
       errInjectFailed: 'No se pudo conectar con la página. Recarga (F5) e inténtalo de nuevo.',
+      errDebuggerFailed: 'No se pudo activar el clic confiable (cierra DevTools en esta pestaña e inténtalo de nuevo).',
       errActionFailed: 'La acción falló.',
       errPick: 'No se pueden seleccionar elementos en esta página.',
       errRecord: 'No se pueden grabar pasos en esta página.',
@@ -431,6 +439,8 @@
       toastMaxCycles: 'Listo · {n}× pasadas completadas',
       toastStopEsc: 'Detenido con la tecla ESC',
       toastStopMove: 'Seguridad: detenido al mover el ratón',
+      toastDebuggerFailed: 'Falló el clic confiable (cierra DevTools en esta pestaña)',
+      toastDebuggerCanceled: 'Clic confiable detenido (depurador cerrado)',
       toastResumed: 'Reanudando clics',
       toastPaused: 'Clics en pausa',
       toastNotOnPage: 'Este botón no está en la página actual',
@@ -486,7 +496,7 @@
     },
 
     de: {
-      appTitle: 'Auto Clicker v4.0.2',
+      appTitle: 'Auto Clicker v4.1',
       profileChipTitle: 'Aktives Profil (klicken zum Wechseln oder Verwalten)',
       profileChipMatched: 'Profil „{name}“ automatisch für diese Seite gewählt',
       profileChipActive: 'Aktives Profil: {name}',
@@ -602,6 +612,8 @@
       rippleLabel: 'Klick-Ring anzeigen',
       soundLabel: 'Signalton bei Start und Stopp',
       offsetLabel: 'Klickpunkt im Button leicht variieren',
+      trustedClickLabel: 'Echter Hardware-Klick (CPS / Anti-Bot)',
+      trustedClickTitle: 'Sendet über den Chrome-Debugger echte Browser-Mausklicks (isTrusted: true) für CPS-Tests und strenge Seiten. Chrome zeigt dabei oben eine Debugger-Leiste.',
       defaultsSectionTitle: 'Standardwerte & Limits',
       btnTypeLabel: 'Maustaste',
       btnLeftLong: 'Linksklick',
@@ -643,6 +655,7 @@
       errFileRestricted: 'Für lokale Dateien (file://) bitte „Zugriff auf Datei-URLs zulassen“ unter chrome://extensions aktivieren.',
       errNoTab: 'Kein aktiver Browser-Tab gefunden.',
       errInjectFailed: 'Verbindung zur Seite fehlgeschlagen. Seite neu laden (F5) und erneut versuchen.',
+      errDebuggerFailed: 'Echter Klick-Modus konnte nicht gestartet werden (DevTools in diesem Tab schließen und erneut versuchen).',
       errActionFailed: 'Aktion fehlgeschlagen.',
       errPick: 'Auf dieser Seite können keine Elemente gewählt werden.',
       errRecord: 'Auf dieser Seite können keine Schritte aufgenommen werden.',
@@ -660,6 +673,8 @@
       toastMaxCycles: 'Fertig · {n}× Durchläufe abgeschlossen',
       toastStopEsc: 'Mit ESC-Taste gestoppt',
       toastStopMove: 'Schutz: durch Mausbewegung gestoppt',
+      toastDebuggerFailed: 'Echter Klick fehlgeschlagen (DevTools in diesem Tab schließen)',
+      toastDebuggerCanceled: 'Echter Klick gestoppt (Debugger geschlossen)',
       toastResumed: 'Klicken fortgesetzt',
       toastPaused: 'Klicken pausiert',
       toastNotOnPage: 'Dieses Element ist auf der aktuellen Seite nicht vorhanden',
@@ -715,7 +730,7 @@
     },
 
     cs: {
-      appTitle: 'Auto Clicker v4.0.2',
+      appTitle: 'Auto Clicker v4.1',
       profileChipTitle: 'Aktivní profil (klikni pro změnu nebo správu)',
       profileChipMatched: 'Profil „{name}“ automaticky vybrán podle adresy stránky',
       profileChipActive: 'Aktivní profil: {name}',
@@ -832,6 +847,8 @@
       rippleLabel: 'Zobrazit kroužek při kliknutí',
       soundLabel: 'Pípnutí při startu a zastavení',
       offsetLabel: 'Lehce měnit místo kliku v tlačítku',
+      trustedClickLabel: 'Důvěryhodný klik myši (CPS / anti-bot)',
+      trustedClickTitle: 'Odesílá přes Chrome Debugger skutečné kliky myši (isTrusted: true) pro CPS testy a přísné weby. Během klikání zobrazí Chrome horní informační lištu.',
       defaultsSectionTitle: 'Výchozí chování a limity',
       btnTypeLabel: 'Tlačítko myši',
       btnLeftLong: 'Levé kliknutí',
@@ -873,6 +890,7 @@
       errFileRestricted: 'Pro lokální soubory (file://) povol „Přístup k adresám URL souborů“ v chrome://extensions.',
       errNoTab: 'Nenalezen žádný aktivní list prohlížeče.',
       errInjectFailed: 'Nepodařilo se připojit ke stránce. Obnov stránku (F5) a zkus to znovu.',
+      errDebuggerFailed: 'Důvěryhodný režim se nepodařilo připojit (zavři DevTools na tomto listu a zkus to znovu).',
       errActionFailed: 'Akce se nezdařila.',
       errPick: 'Na této stránce nelze vybírat prvky.',
       errRecord: 'Na této stránce nelze nahrávat kroky.',
@@ -890,6 +908,8 @@
       toastMaxCycles: 'Hotovo · dokončeno {n}× opakování',
       toastStopEsc: 'Zastaveno klávesou ESC',
       toastStopMove: 'Pojistka: zastaveno pohybem myši',
+      toastDebuggerFailed: 'Důvěryhodný klik selhal (zavři DevTools na tomto listu)',
+      toastDebuggerCanceled: 'Důvěryhodný klik zastaven (debugger zavřen)',
       toastResumed: 'Pokračuji v klikání',
       toastPaused: 'Klikání pozastaveno',
       toastNotOnPage: 'Toto tlačítko na aktuální stránce není',
