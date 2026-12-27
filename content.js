@@ -1,4 +1,4 @@
-/* Auto Clicker v3.2 — Smart Content Engine, Multi-Target Picker, Recorder & Mini-HUD */
+/* Auto Clicker v3.4 — Content Engine, Multi-Target Picker, Recorder, Safety Guards & Mini-HUD */
 (() => {
   if (typeof window.__acV3Alive === 'function') {
     try {
@@ -32,9 +32,8 @@
   let healTotal = 0;
   let sessionHeals = {};
   let activeStepIndex = -1;
-  let activeAction = ''; // '' | 'scrolling' | 'waiting'
-  let scrollAttempt = 0;
-  let scrollMax = 0;
+  let activeAction = ''; // '' | 'countdown'
+  let countdownLeft = 0;
   let startedAt = 0;
   let elapsedBeforePause = 0;
   let clickTimestamps = [];
@@ -48,6 +47,8 @@
   let hudHost = null;
   let hudShadow = null;
   let hudRefs = null;
+  let countdownHost = null;
+  let safetyTeardownFn = null;
   let stopPickerFn = null;
   let stopRecordFn = null;
 
@@ -672,7 +673,6 @@
     });
   }
 
-  // --- Smart Viewport & Scroll Helpers ---
   function isInViewport(el) {
     if (!el || !el.isConnected) return false;
     const r = el.getBoundingClientRect();
@@ -680,172 +680,6 @@
     const vh = window.innerHeight || document.documentElement.clientHeight;
     const vw = window.innerWidth || document.documentElement.clientWidth;
     return r.bottom > 4 && r.right > 4 && r.top < vh - 4 && r.left < vw - 4;
-  }
-
-  function findLargestScrollableContainer() {
-    let best = null;
-    let bestArea = 0;
-    const els = document.querySelectorAll('main, [role="main"], section, div');
-    for (let i = 0; i < els.length && i < 350; i++) {
-      const el = els[i];
-      if (isOwnOverlay(el)) continue;
-      if (el.scrollHeight <= el.clientHeight + 24) continue;
-      const st = window.getComputedStyle(el);
-      if (st.overflowY !== 'auto' && st.overflowY !== 'scroll') continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 180 || r.height < 180) continue;
-      const area = r.width * r.height;
-      if (area > bestArea) {
-        bestArea = area;
-        best = el;
-      }
-    }
-    return best;
-  }
-
-  function performScrollStep(deltaY) {
-    const winBefore = window.scrollY || document.documentElement.scrollTop || 0;
-    const maxWinScroll =
-      Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0) -
-      window.innerHeight;
-
-    const canScrollWin =
-      maxWinScroll > 8 &&
-      ((deltaY > 0 && winBefore < maxWinScroll - 2) || (deltaY < 0 && winBefore > 2));
-
-    if (canScrollWin) {
-      window.scrollBy({ top: deltaY, behavior: 'smooth' });
-      return { target: 'window', moved: true, atEnd: false };
-    }
-
-    const container = findLargestScrollableContainer();
-    if (container) {
-      const before = container.scrollTop;
-      const maxC = container.scrollHeight - container.clientHeight;
-      if ((deltaY > 0 && before < maxC - 2) || (deltaY < 0 && before > 2)) {
-        container.scrollBy({ top: deltaY, behavior: 'smooth' });
-        return { target: 'container', moved: true, atEnd: false };
-      }
-      return { target: 'container', moved: false, atEnd: true };
-    }
-
-    return { target: 'window', moved: false, atEnd: true };
-  }
-
-  function matchesStepCondition(el, target) {
-    if (!el || !el.isConnected) return false;
-    if (target.condition === 'text_match' && target.matchText) {
-      const txt = getElementText(el).toLowerCase();
-      if (!txt.includes(target.matchText.toLowerCase())) return false;
-    }
-    if (target.condition === 'always') return true;
-    return isVisible(el);
-  }
-
-  async function ensureElementInView(el, profile, curToken) {
-    if (!el || !profile.autoScrollToTarget || isInViewport(el)) return;
-    const instant = (profile.intervalMs || 100) < 220;
-    try {
-      el.scrollIntoView({ behavior: instant ? 'instant' : 'smooth', block: 'center', inline: 'center' });
-    } catch (_) {}
-    const waitMs = instant ? 25 : 140;
-    await sleepUntil(performance.now() + waitMs, curToken);
-  }
-
-  // --- Workflow Condition Helpers ---
-  async function resolveStepTarget(target, profile, curToken) {
-    const res = findElementSmart(target);
-    if (res.el && matchesStepCondition(res.el, target)) {
-      if (profile.mode === 'conditional' && target.condition !== 'always') {
-        await ensureElementInView(res.el, profile, curToken);
-        if (!running || token !== curToken) return { el: null, healed: false };
-      }
-      activeAction = '';
-      scrollAttempt = 0;
-      scrollMax = 0;
-      return res;
-    }
-
-    if (profile.mode !== 'conditional') return { el: null, healed: false };
-
-    const effectiveOnMissing =
-      !target.onMissing || target.onMissing === 'default'
-        ? profile.defaultOnMissing || 'scroll_retry'
-        : target.onMissing;
-
-    if (effectiveOnMissing === 'scroll_retry') {
-      const maxAttempts = S.clampNumber(profile.scrollMaxAttempts, 1, 20, 5);
-      const stepPx = S.clampNumber(profile.scrollStepPx, 80, 2500, 450);
-      const delayMs = S.clampNumber(profile.scrollDelayMs, 100, 3000, 400);
-      let dir = profile.scrollDirection === 'up' ? -1 : 1;
-
-      activeAction = 'scrolling';
-      scrollMax = maxAttempts;
-
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        if (!running || token !== curToken) break;
-        if (paused) {
-          const resumed = await waitWhilePaused(curToken);
-          if (!resumed) break;
-        }
-        scrollAttempt = attempt;
-        updateHud();
-
-        let scrolled = performScrollStep(dir * stepPx);
-        if (!scrolled.moved && profile.scrollDirection === 'both') {
-          dir = -dir;
-          scrolled = performScrollStep(dir * stepPx);
-        }
-
-        const ok = await sleepUntil(performance.now() + delayMs, curToken);
-        if (!ok) break;
-
-        const retry = findElementSmart(target);
-        if (retry.el && matchesStepCondition(retry.el, target)) {
-          await ensureElementInView(retry.el, profile, curToken);
-          activeAction = '';
-          scrollAttempt = 0;
-          scrollMax = 0;
-          updateHud();
-          return retry;
-        }
-
-        if (!scrolled.moved && profile.scrollDirection !== 'both') {
-          // Reached end of page; wait one more moment for lazy content then stop scrolling
-          break;
-        }
-      }
-
-      activeAction = '';
-      scrollAttempt = 0;
-      scrollMax = 0;
-      updateHud();
-    } else if (effectiveOnMissing === 'wait' || target.condition === 'wait_visible') {
-      activeAction = 'waiting';
-      scrollAttempt = 0;
-      scrollMax = 0;
-      updateHud();
-      const deadline = performance.now() + (target.waitTimeoutMs || 2500);
-      while (running && token === curToken && performance.now() < deadline) {
-        if (paused) {
-          const resumed = await waitWhilePaused(curToken);
-          if (!resumed) break;
-        }
-        const retry = findElementSmart(target);
-        if (retry.el && matchesStepCondition(retry.el, target)) {
-          await ensureElementInView(retry.el, profile, curToken);
-          activeAction = '';
-          updateHud();
-          return retry;
-        }
-        const ok = await sleepUntil(performance.now() + 140, curToken);
-        if (!ok) break;
-      }
-      activeAction = '';
-      updateHud();
-    }
-
-    return { el: null, healed: false };
   }
 
   function checkLimits(profile) {
@@ -862,14 +696,16 @@
     return false;
   }
 
-  // --- Engine Control ---
+  // --- Telemetry & Metrics ---
   function startSparkSampler() {
     stopSparkSampler();
     sparkTimer = setInterval(() => {
       if (!running) return;
-      const val = paused ? 0 : Math.round(getCps() * 10) / 10;
-      sparkline.push(val);
-      if (sparkline.length > 26) sparkline.shift();
+      const val = paused || activeAction === 'countdown' ? 0 : Math.round(getCps() * 10) / 10;
+      if (activeAction !== 'countdown') {
+        sparkline.push(val);
+        if (sparkline.length > 26) sparkline.shift();
+      }
       updateHud();
     }, 450);
   }
@@ -901,15 +737,171 @@
     } catch (_) {}
   }
 
+  // --- Countdown Overlay (v3.4) ---
+  function hideCountdownOverlay() {
+    if (countdownHost) {
+      try { countdownHost.remove(); } catch (_) {}
+      countdownHost = null;
+    }
+  }
+
+  function showCountdownOverlay(secondsLeft) {
+    if (!countdownHost || !countdownHost.isConnected) {
+      countdownHost = document.createElement('div');
+      countdownHost.setAttribute('data-ac-overlay', '1');
+      countdownHost.style.cssText =
+        'position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;';
+      const sr = countdownHost.attachShadow({ mode: 'open' });
+      const st = document.createElement('style');
+      st.textContent = `
+        :host { all: initial; }
+        .wrap {
+          display: flex;
+          align-items: center;
+          gap: 13px;
+          padding: 10px 18px 10px 12px;
+          border-radius: 999px;
+          background: rgba(11, 15, 23, 0.94);
+          backdrop-filter: blur(18px) saturate(160%);
+          -webkit-backdrop-filter: blur(18px) saturate(160%);
+          border: 1px solid rgba(16, 185, 129, 0.58);
+          box-shadow: 0 16px 40px rgba(0,0,0,0.52), 0 0 28px rgba(16,185,129,0.22);
+          color: #f8fafc;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+          user-select: none;
+        }
+        .num {
+          width: 34px;
+          height: 34px;
+          border-radius: 999px;
+          background: linear-gradient(135deg, #10b981, #06b6d4);
+          color: #031f16;
+          font-size: 18px;
+          font-weight: 900;
+          font-variant-numeric: tabular-nums;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          box-shadow: 0 0 16px rgba(16,185,129,0.45);
+        }
+        .txt {
+          display: flex;
+          flex-direction: column;
+          gap: 1px;
+        }
+        .title {
+          font-size: 12.5px;
+          font-weight: 700;
+          color: #f8fafc;
+        }
+        .sub {
+          font-size: 10.5px;
+          color: #94a3b8;
+        }
+      `;
+      const wrap = document.createElement('div');
+      wrap.className = 'wrap';
+      wrap.innerHTML =
+        '<div class="num" data-num></div><div class="txt"><span class="title">Klikání brzy začne</span><span class="sub">ESC pro zrušení</span></div>';
+      sr.append(st, wrap);
+      document.documentElement.appendChild(countdownHost);
+    }
+    const numEl = countdownHost.shadowRoot && countdownHost.shadowRoot.querySelector('[data-num]');
+    if (numEl) numEl.textContent = String(secondsLeft);
+  }
+
+  // --- Safety Guards: ESC & Trusted Mouse Movement (v3.4) ---
+  let lastTrustedPos = null;
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      if (e.isTrusted) {
+        lastTrustedPos = { x: e.clientX, y: e.clientY };
+      }
+    },
+    true
+  );
+
+  function detachSafetyGuards() {
+    if (safetyTeardownFn) {
+      try { safetyTeardownFn(); } catch (_) {}
+      safetyTeardownFn = null;
+    }
+  }
+
+  function attachSafetyGuards(profile, curToken) {
+    detachSafetyGuards();
+    let armed = false;
+    let armAt = Infinity;
+    let baseline = null;
+
+    const onKey = (e) => {
+      if (!running || token !== curToken) return;
+      if (pickerActive || recording) return;
+      if (profile.stopOnEsc !== false && e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        showToast('Zastaveno klávesou ESC', '#f59e0b');
+        stopEngine(profile);
+      }
+    };
+
+    const onMove = (e) => {
+      if (!running || token !== curToken || paused || !profile.stopOnMove) return;
+      if (!e.isTrusted) return;
+      if (!armed || performance.now() < armAt) {
+        baseline = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      if (hudHost && (e.target === hudHost || hudHost.contains(e.target))) return;
+
+      if (!baseline) {
+        baseline = { x: e.clientX, y: e.clientY };
+        const step = Math.hypot(e.movementX || 0, e.movementY || 0);
+        if (step < 22) return;
+      }
+
+      const dist = Math.hypot(e.clientX - baseline.x, e.clientY - baseline.y);
+      if (dist >= 22) {
+        showToast('Pojistka: zastaveno pohybem myši', '#f59e0b');
+        stopEngine(profile);
+      }
+    };
+
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointermove', onMove, true);
+
+    safetyTeardownFn = () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointermove', onMove, true);
+    };
+
+    return {
+      armMoveGuard() {
+        baseline = lastTrustedPos ? { ...lastTrustedPos } : null;
+        armAt = performance.now() + 450;
+        armed = true;
+      },
+      resetMoveBaseline() {
+        baseline = lastTrustedPos ? { ...lastTrustedPos } : null;
+        armAt = performance.now() + 250;
+      },
+    };
+  }
+
+  let activeGuardHandle = null;
+
   function stopEngine(profile = activeProfile) {
     const wasRunning = running;
     running = false;
     paused = false;
     activeStepIndex = -1;
     activeAction = '';
-    scrollAttempt = 0;
-    scrollMax = 0;
+    countdownLeft = 0;
     token += 1;
+    activeGuardHandle = null;
+    detachSafetyGuards();
+    hideCountdownOverlay();
     stopSparkSampler();
     if (profile && Object.keys(sessionHeals).length) {
       const snapshot = { ...sessionHeals };
@@ -922,10 +914,11 @@
   }
 
   function togglePause() {
-    if (!running) return buildStatus();
+    if (!running || activeAction === 'countdown') return buildStatus();
     if (paused) {
       paused = false;
       startedAt = performance.now();
+      if (activeGuardHandle) activeGuardHandle.resetMoveBaseline();
       if (activeProfile && activeProfile.soundEnabled) playBeep(680, 0.06);
       notifyState('running');
       updateHud();
@@ -953,7 +946,8 @@
     if (recording && stopRecordFn) await stopRecordFn(true);
     if (pickerActive && stopPickerFn) stopPickerFn(true);
     const profile = await loadProfile();
-    const activeTargets = (profile.targets || []).filter((t) => t.enabled && t.selector);
+    const allTargets = profile.targets || [];
+    const activeTargets = allTargets.filter((t) => t.enabled && t.selector);
     if (!activeTargets.length) {
       showToast('Nejdřív vyber alespoň jeden cíl', '#ef4444');
       return { running: false, paused: false, error: 'no-targets', pageUrl: location.href };
@@ -967,21 +961,61 @@
     completedCycles = 0;
     healTotal = 0;
     sessionHeals = {};
-    activeStepIndex = 0;
+    activeStepIndex = -1;
     activeAction = '';
-    scrollAttempt = 0;
-    scrollMax = 0;
+    countdownLeft = 0;
     elapsedBeforePause = 0;
     startedAt = performance.now();
     clickTimestamps = [];
     driftSamples = [];
     sparkline = [0];
 
-    if (profile.soundEnabled) playBeep(760, 0.07);
+    const guards = attachSafetyGuards(profile, curToken);
+    activeGuardHandle = guards;
+
     if (profile.showHud) {
       hudVisible = true;
       ensureHud();
     }
+
+    const countdownSec = S.clampNumber(profile.countdownSec, 0, 30, 0);
+    if (countdownSec > 0) {
+      activeAction = 'countdown';
+      countdownLeft = countdownSec;
+      showCountdownOverlay(countdownLeft);
+      notifyState('running');
+      updateHud();
+
+      (async () => {
+        for (let s = countdownSec; s >= 1; s--) {
+          if (!running || token !== curToken) return;
+          countdownLeft = s;
+          showCountdownOverlay(s);
+          updateHud();
+          if (profile.soundEnabled) playBeep(520, 0.045);
+          const ok = await sleepUntil(performance.now() + 1000, curToken);
+          if (!ok || !running || token !== curToken) return;
+        }
+        hideCountdownOverlay();
+        activeAction = '';
+        countdownLeft = 0;
+        runClickLoops(profile, allTargets, activeTargets, curToken, guards);
+      })();
+
+      return buildStatus();
+    }
+
+    runClickLoops(profile, allTargets, activeTargets, curToken, guards);
+    return buildStatus();
+  }
+
+  function runClickLoops(profile, allTargets, activeTargets, curToken, guards) {
+    if (!running || token !== curToken) return;
+    startedAt = performance.now();
+    elapsedBeforePause = 0;
+    activeStepIndex = allTargets.findIndex((x) => x.id === activeTargets[0].id);
+    if (profile.soundEnabled) playBeep(760, 0.07);
+    guards.armMoveGuard();
     startSparkSampler();
     notifyState('running');
     updateHud();
@@ -997,12 +1031,12 @@
           }
           if (checkLimits(profile)) break;
           const res = findElementSmart(target);
-          if (res.el && matchesStepCondition(res.el, target)) {
+          if (res.el && isVisible(res.el)) {
             if (res.healed) {
               healTotal += 1;
               sessionHeals[target.id] = (sessionHeals[target.id] || 0) + 1;
             }
-            performClick(res.el, profile, target.condition === 'always', target);
+            performClick(res.el, profile, false, target);
           }
           const baseMs = target.useCustomInterval ? target.intervalMs : profile.intervalMs;
           const delay = S.sampleDelay(baseMs, profile.jitterMs, profile.jitterType);
@@ -1026,15 +1060,17 @@
               nextTime = performance.now();
             }
             if (checkLimits(profile)) break;
-            activeStepIndex = i;
-            const res = await resolveStepTarget(target, profile, curToken);
-            if (!running || token !== curToken) break;
-            if (res.el) {
+
+            const fullIdx = allTargets.findIndex((x) => x.id === target.id);
+            activeStepIndex = fullIdx >= 0 ? fullIdx : i;
+
+            const res = findElementSmart(target);
+            if (res.el && isVisible(res.el)) {
               if (res.healed) {
                 healTotal += 1;
                 sessionHeals[target.id] = (sessionHeals[target.id] || 0) + 1;
               }
-              performClick(res.el, profile, target.condition === 'always', target);
+              performClick(res.el, profile, false, target);
             }
             if (checkLimits(profile)) break;
 
@@ -1063,8 +1099,6 @@
         }
       })();
     }
-
-    return buildStatus();
   }
 
   // --- Draggable Shadow DOM Mini-HUD ---
@@ -1085,14 +1119,14 @@
       .pill {
         display: flex;
         align-items: center;
-        gap: 11px;
+        gap: 10px;
         padding: 7px 9px 7px 13px;
         border-radius: 999px;
-        background: rgba(11, 15, 23, 0.88);
-        backdrop-filter: blur(18px) saturate(160%);
-        -webkit-backdrop-filter: blur(18px) saturate(160%);
-        border: 1px solid rgba(16, 185, 129, 0.35);
-        box-shadow: 0 12px 34px rgba(0,0,0,0.48), 0 0 24px rgba(16,185,129,0.12), inset 0 1px 0 rgba(255,255,255,0.08);
+        background: rgba(10, 14, 22, 0.90);
+        backdrop-filter: blur(20px) saturate(165%);
+        -webkit-backdrop-filter: blur(20px) saturate(165%);
+        border: 1px solid rgba(16, 185, 129, 0.42);
+        box-shadow: 0 14px 36px rgba(0,0,0,0.5), 0 0 24px rgba(16,185,129,0.14), inset 0 1px 0 rgba(255,255,255,0.09);
         color: #f1f5f9;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
         font-size: 12px;
@@ -1101,13 +1135,17 @@
         transition: border-color 200ms ease, box-shadow 200ms ease;
       }
       .pill:active { cursor: grabbing; }
+      .pill.countdown {
+        border-color: rgba(6, 182, 212, 0.55);
+        box-shadow: 0 14px 36px rgba(0,0,0,0.5), 0 0 24px rgba(6,182,212,0.18), inset 0 1px 0 rgba(255,255,255,0.09);
+      }
       .pill.paused {
-        border-color: rgba(245, 158, 11, 0.45);
-        box-shadow: 0 12px 34px rgba(0,0,0,0.48), 0 0 22px rgba(245,158,11,0.12), inset 0 1px 0 rgba(255,255,255,0.08);
+        border-color: rgba(245, 158, 11, 0.48);
+        box-shadow: 0 14px 36px rgba(0,0,0,0.5), 0 0 22px rgba(245,158,11,0.14), inset 0 1px 0 rgba(255,255,255,0.09);
       }
       .pill.idle {
         border-color: rgba(255,255,255,0.14);
-        box-shadow: 0 12px 34px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.06);
+        box-shadow: 0 12px 34px rgba(0,0,0,0.44), inset 0 1px 0 rgba(255,255,255,0.06);
       }
       .dot {
         width: 8px;
@@ -1117,6 +1155,10 @@
         box-shadow: 0 0 10px #10b981;
         flex-shrink: 0;
         animation: pulse 1.3s ease-in-out infinite;
+      }
+      .pill.countdown .dot {
+        background: #06b6d4;
+        box-shadow: 0 0 10px #06b6d4;
       }
       .pill.paused .dot {
         background: #f59e0b;
@@ -1135,13 +1177,13 @@
       .state {
         font-size: 11px;
         font-weight: 800;
-        letter-spacing: 0.06em;
+        letter-spacing: 0.05em;
         color: #f8fafc;
-        min-width: 40px;
+        min-width: 38px;
       }
       .sep {
         width: 1px;
-        height: 16px;
+        height: 15px;
         background: rgba(255,255,255,0.12);
       }
       .metric {
@@ -1157,6 +1199,18 @@
         font-weight: 500;
         font-size: 11px;
       }
+      .quota {
+        font-size: 10.5px;
+        font-weight: 600;
+        color: #38bdf8;
+        background: rgba(6, 182, 212, 0.14);
+        border: 1px solid rgba(6, 182, 212, 0.3);
+        padding: 2px 7px;
+        border-radius: 999px;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .quota[hidden] { display: none; }
       .actions {
         display: flex;
         align-items: center;
@@ -1167,8 +1221,8 @@
         width: 26px;
         height: 26px;
         border-radius: 999px;
-        border: 1px solid rgba(255,255,255,0.09);
-        background: rgba(255,255,255,0.06);
+        border: 1px solid rgba(255,255,255,0.1);
+        background: rgba(255,255,255,0.07);
         color: #e2e8f0;
         display: flex;
         align-items: center;
@@ -1177,7 +1231,7 @@
         padding: 0;
         transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
       }
-      .btn:hover { background: rgba(255,255,255,0.14); color: #fff; }
+      .btn:hover { background: rgba(255,255,255,0.16); color: #fff; }
       .btn.stop:hover { background: rgba(239,68,68,0.28); border-color: rgba(239,68,68,0.5); color: #fecaca; }
       .btn.start { background: rgba(16,185,129,0.22); border-color: rgba(16,185,129,0.5); color: #6ee7b7; }
     `;
@@ -1191,6 +1245,7 @@
       <span class="metric" data-cps>0.0 <span>/s</span></span>
       <span class="sep"></span>
       <span class="metric" data-clicks>0</span>
+      <span class="quota" data-quota hidden></span>
       <div class="actions">
         <button class="btn" data-pause title="Pozastavit / Spustit (Alt+Shift+X)"></button>
         <button class="btn stop" data-stop title="Zastavit / Skrýt (Alt+Shift+S)">
@@ -1212,6 +1267,7 @@
       state: pill.querySelector('.state'),
       cps: pill.querySelector('[data-cps]'),
       clicks: pill.querySelector('[data-clicks]'),
+      quota: pill.querySelector('[data-quota]'),
       pauseBtn: pill.querySelector('[data-pause]'),
       stopBtn: pill.querySelector('[data-stop]'),
       pickBtn: pill.querySelector('[data-pick]'),
@@ -1282,18 +1338,19 @@
     if (!hudVisible) return;
 
     const pill = hudRefs.pill;
-    pill.classList.toggle('running', running && !paused);
+    const isCountdown = running && activeAction === 'countdown';
+    pill.classList.toggle('countdown', isCountdown);
+    pill.classList.toggle('running', running && !paused && !isCountdown);
     pill.classList.toggle('paused', running && paused);
     pill.classList.toggle('idle', !running);
 
-    if (running && !paused) {
-      if (activeAction === 'scrolling') {
-        hudRefs.state.textContent = scrollMax ? `SCROLL ${scrollAttempt}/${scrollMax}` : 'SCROLL';
-      } else if (activeAction === 'waiting') {
-        hudRefs.state.textContent = 'ČEKÁM';
-      } else {
-        hudRefs.state.textContent = 'BĚŽÍ';
-      }
+    if (isCountdown) {
+      hudRefs.state.textContent = `ZA ${countdownLeft}s`;
+      hudRefs.pauseBtn.classList.remove('start');
+      hudRefs.pauseBtn.innerHTML =
+        '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+    } else if (running && !paused) {
+      hudRefs.state.textContent = 'BĚŽÍ';
       hudRefs.pauseBtn.classList.remove('start');
       hudRefs.pauseBtn.innerHTML =
         '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
@@ -1309,8 +1366,25 @@
         '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M7 5l12 7-12 7V5z"/></svg>';
     }
 
-    hudRefs.cps.innerHTML = `${getCps().toFixed(1)} <span>/s</span>`;
-    hudRefs.clicks.textContent = S.formatNumber(totalClicks);
+    hudRefs.cps.innerHTML = `${isCountdown ? '0.0' : getCps().toFixed(1)} <span>/s</span>`;
+    const prof = activeProfile;
+    if (prof && prof.maxClicks > 0) {
+      hudRefs.clicks.innerHTML = `${S.formatNumber(totalClicks)} <span>/ ${S.formatNumber(prof.maxClicks)}</span>`;
+    } else {
+      hudRefs.clicks.textContent = S.formatNumber(totalClicks);
+    }
+
+    let quotaText = '';
+    if (running && !isCountdown && prof) {
+      if (prof.maxDurationSec > 0) {
+        const rem = Math.max(0, prof.maxDurationSec - getElapsedSec());
+        quotaText = `zbývá ${rem} s`;
+      } else if (prof.maxCycles > 0 && prof.mode !== 'parallel') {
+        quotaText = `kolo ${Math.min(prof.maxCycles, completedCycles + 1)}/${prof.maxCycles}`;
+      }
+    }
+    hudRefs.quota.hidden = !quotaText;
+    if (quotaText) hudRefs.quota.textContent = quotaText;
   }
 
   // --- Helper: serialize storage mutations during rapid multi-target picking ---
@@ -2012,8 +2086,7 @@
       healTotal,
       activeStepIndex,
       activeAction,
-      scrollAttempt,
-      scrollMax,
+      countdownLeft,
       elapsedSec: getElapsedSec(),
       sparkline: sparkline.slice(-26),
       pageUrl: location.href,
@@ -2039,20 +2112,6 @@
       } else {
         sendResponse(startPicker(msg));
       }
-      return true;
-    }
-
-    if (msg.type === 'AC_TEST_SCROLL') {
-      const stepPx = S.clampNumber(msg.stepPx, 80, 2500, 450);
-      const dir = msg.direction === 'up' ? -1 : 1;
-      const result = performScrollStep(dir * stepPx);
-      if (result.moved) {
-        const label = dir > 0 ? `Posunuto dolů o ${stepPx} px` : `Posunuto nahoru o ${stepPx} px`;
-        showToast(label, '#06b6d4');
-      } else {
-        showToast(dir > 0 ? 'Jsi už na konci stránky' : 'Jsi už na začátku stránky', '#f59e0b');
-      }
-      sendResponse({ ok: true, ...result });
       return true;
     }
 
@@ -2113,6 +2172,8 @@
     running = false;
     paused = false;
     token += 1;
+    detachSafetyGuards();
+    hideCountdownOverlay();
     stopSparkSampler();
     if (stopPickerFn) try { stopPickerFn(true); } catch (_) {}
     if (stopRecordFn) try { stopRecordFn(false); } catch (_) {}

@@ -1,4 +1,4 @@
-/* Auto Clicker v3.3 — Popup & Side Panel Controller */
+/* Auto Clicker v3.4 — Popup & Side Panel Controller */
 const S = globalThis.ACShared;
 
 let cfg = S.createDefaultConfig();
@@ -20,8 +20,7 @@ let runtime = {
   healTotal: 0,
   activeStepIndex: -1,
   activeAction: '',
-  scrollAttempt: 0,
-  scrollMax: 0,
+  countdownLeft: 0,
   sparkline: [],
 };
 
@@ -168,19 +167,6 @@ function renderBellCurve(jitterMs, jitterType) {
   const d = pts.join(' ');
   line.setAttribute('d', d);
   area.setAttribute('d', `${d} L ${W - 2} ${H} L 2 ${H} Z`);
-}
-
-function formatScrollSummary(profile) {
-  const dirSymbol =
-    profile.scrollDirection === 'up' ? '↑' : profile.scrollDirection === 'both' ? '⇅' : '↓';
-  if (profile.defaultOnMissing === 'wait') {
-    return `Když chybí: počkat · auto-scroll ${profile.autoScrollToTarget ? 'zap' : 'vyp'}`;
-  }
-  if (profile.defaultOnMissing === 'skip') {
-    return `Když chybí: přeskočit · auto-scroll ${profile.autoScrollToTarget ? 'zap' : 'vyp'}`;
-  }
-  const triesWord = S.pluralCz(profile.scrollMaxAttempts, 'pokus', 'pokusy', 'pokusů');
-  return `Scroll: ${dirSymbol} ${profile.scrollStepPx} px · ${profile.scrollMaxAttempts} ${triesWord}`;
 }
 
 const BUTTON_TYPE_LABELS = {
@@ -651,220 +637,6 @@ function renderTargets(profile) {
   });
 }
 
-// --- Workflow Timeline & Scroll Config ---
-function renderWorkflow(profile) {
-  el('wf-cond-toggle').checked = profile.mode === 'conditional';
-  const cyclesSel = el('wf-cycles');
-  const maxC = String(profile.maxCycles || 0);
-  if ([...cyclesSel.options].some((o) => o.value === maxC)) {
-    cyclesSel.value = maxC;
-  } else {
-    const opt = document.createElement('option');
-    opt.value = maxC;
-    opt.textContent = `${maxC}× za sebou`;
-    cyclesSel.appendChild(opt);
-    cyclesSel.value = maxC;
-  }
-
-  // Scroll card controls
-  el('wf-default-missing').value = profile.defaultOnMissing || 'scroll_retry';
-  el('scroll-dir').value = profile.scrollDirection || 'down';
-  if (document.activeElement !== el('scroll-step')) {
-    el('scroll-step').value = profile.scrollStepPx;
-  }
-  if (document.activeElement !== el('scroll-attempts')) {
-    el('scroll-attempts').value = profile.scrollMaxAttempts;
-  }
-  if (document.activeElement !== el('scroll-delay')) {
-    el('scroll-delay').value = profile.scrollDelayMs;
-  }
-  el('auto-scroll-toggle').checked = Boolean(profile.autoScrollToTarget);
-
-  const targets = profile.targets || [];
-  const hasOverride = targets.some((t) => t.onMissing && t.onMissing !== 'default');
-  el('unify-steps-btn').hidden = !hasOverride;
-
-  const list = el('workflow-list');
-  list.innerHTML = '';
-
-  if (!targets.length) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.textContent =
-      'Zatím tu nejsou žádné kroky. Nahraj klikání tlačítkem „● Nahrát kroky“ nebo naklikej cíle tlačítkem „+ Přidat kroky“.';
-    list.appendChild(empty);
-    return;
-  }
-
-  targets.forEach((t, i) => {
-    const step = document.createElement('div');
-    step.className = 'wf-step';
-
-    const rail = document.createElement('div');
-    rail.className = 'wf-rail';
-    const badge = document.createElement('span');
-    badge.className = 'step-badge' + (i % 3 === 1 ? ' cyan' : i % 3 === 2 ? ' amber' : '');
-    badge.textContent = String(i + 1);
-    const line = document.createElement('div');
-    line.className = 'wf-line';
-    rail.append(badge, line);
-
-    const card = document.createElement('div');
-    card.className =
-      'wf-card' + (runtime.running && runtime.activeStepIndex === i ? ' active-step' : '');
-
-    const head = document.createElement('div');
-    head.className = 'wf-head';
-    const title = document.createElement('span');
-    title.className = 'target-name';
-    title.textContent = t.label;
-
-    const tools = document.createElement('div');
-    tools.className = 'target-actions';
-    const up = document.createElement('button');
-    up.type = 'button';
-    up.className = 'mini-icon-btn';
-    up.title = 'Posunout nahoru';
-    up.textContent = '↑';
-    up.disabled = i === 0;
-    up.addEventListener('click', async () => {
-      if (i === 0) return;
-      const arr = profile.targets;
-      [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
-      await save();
-      render();
-    });
-
-    const down = document.createElement('button');
-    down.type = 'button';
-    down.className = 'mini-icon-btn';
-    down.title = 'Posunout dolů';
-    down.textContent = '↓';
-    down.disabled = i === targets.length - 1;
-    down.addEventListener('click', async () => {
-      if (i >= targets.length - 1) return;
-      const arr = profile.targets;
-      [arr[i], arr[i + 1]] = [arr[i + 1], arr[i]];
-      await save();
-      render();
-    });
-
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'mini-icon-btn del';
-    del.title = 'Odebrat krok';
-    del.textContent = '×';
-    del.addEventListener('click', async () => {
-      profile.targets = profile.targets.filter((x) => x.id !== t.id);
-      await save();
-      render();
-    });
-
-    tools.append(up, down, del);
-    head.append(title, tools);
-
-    const controls = document.createElement('div');
-    controls.className = 'wf-controls';
-
-    const f1 = document.createElement('div');
-    f1.className = 'wf-field';
-    const l1 = document.createElement('span');
-    l1.textContent = 'Kdy kliknout';
-    const condSel = document.createElement('select');
-    [
-      ['visible', 'Když je viditelné'],
-      ['wait_visible', 'Počkat až se objeví'],
-      ['text_match', 'Když obsahuje text'],
-      ['always', 'Vždy (i skryté)'],
-    ].forEach(([val, lbl]) => {
-      const opt = document.createElement('option');
-      opt.value = val;
-      opt.textContent = lbl;
-      if (t.condition === val) opt.selected = true;
-      condSel.appendChild(opt);
-    });
-    condSel.addEventListener('change', async () => {
-      t.condition = condSel.value;
-      profile.mode = 'conditional';
-      await save();
-      render();
-    });
-    f1.append(l1, condSel);
-
-    const f2 = document.createElement('div');
-    f2.className = 'wf-field';
-    const l2 = document.createElement('span');
-    l2.textContent = 'Když tam není';
-    const missSel = document.createElement('select');
-    const defLabel =
-      profile.defaultOnMissing === 'scroll_retry'
-        ? 'Podle profilu (Scroll)'
-        : profile.defaultOnMissing === 'wait'
-        ? 'Podle profilu (Čekat)'
-        : 'Podle profilu (Přeskočit)';
-    [
-      ['default', defLabel],
-      ['scroll_retry', 'Posunout stránku'],
-      ['wait', 'Chvíli počkat'],
-      ['skip', 'Přeskočit krok'],
-    ].forEach(([val, lbl]) => {
-      const opt = document.createElement('option');
-      opt.value = val;
-      opt.textContent = lbl;
-      if ((t.onMissing || 'default') === val) opt.selected = true;
-      missSel.appendChild(opt);
-    });
-    missSel.addEventListener('change', async () => {
-      t.onMissing = missSel.value;
-      profile.mode = 'conditional';
-      await save();
-      render();
-    });
-    f2.append(l2, missSel);
-
-    controls.append(f1, f2);
-    card.append(head, controls);
-
-    if (t.condition === 'text_match') {
-      const matchInput = document.createElement('input');
-      matchInput.type = 'text';
-      matchInput.className = 'wf-match-input';
-      matchInput.placeholder = 'Napiš text, který musí tlačítko obsahovat…';
-      matchInput.value = t.matchText || '';
-      matchInput.addEventListener('input', async () => {
-        t.matchText = matchInput.value;
-        await save();
-      });
-      card.appendChild(matchInput);
-    }
-
-    const effMissing =
-      !t.onMissing || t.onMissing === 'default' ? profile.defaultOnMissing : t.onMissing;
-    if (t.condition === 'wait_visible' || effMissing === 'wait') {
-      const waitRow = document.createElement('div');
-      waitRow.className = 'wf-wait-row';
-      const wLbl = document.createElement('span');
-      wLbl.textContent = 'Max čekání na prvek (ms)';
-      const wInp = document.createElement('input');
-      wInp.type = 'number';
-      wInp.min = 200;
-      wInp.max = 15000;
-      wInp.step = 100;
-      wInp.value = t.waitTimeoutMs || 2500;
-      wInp.addEventListener('change', async () => {
-        t.waitTimeoutMs = S.clampNumber(wInp.value, 200, 15000, 2500);
-        wInp.value = t.waitTimeoutMs;
-        await save();
-      });
-      waitRow.append(wLbl, wInp);
-      card.appendChild(waitRow);
-    }
-
-    step.append(rail, card);
-    list.appendChild(step);
-  });
-}
-
 // --- Profiles UI ---
 function renderProfiles(profile) {
   const sel = el('profile-select');
@@ -905,9 +677,11 @@ function renderStatusOnly() {
   const pauseBtn = el('pause-btn');
   const recBtn = el('record-btn');
 
-  pill.classList.remove('running', 'paused', 'recording', 'picking');
-  logo.classList.toggle('running', runtime.running && !runtime.paused);
+  pill.classList.remove('running', 'paused', 'recording', 'picking', 'countdown');
+  logo.classList.toggle('running', runtime.running && !runtime.paused && runtime.activeAction !== 'countdown');
   recBtn.classList.toggle('recording', runtime.recording);
+
+  const isCountdown = runtime.running && runtime.activeAction === 'countdown';
 
   if (runtime.recording) {
     pill.classList.add('recording');
@@ -915,37 +689,33 @@ function renderStatusOnly() {
   } else if (runtime.pickerActive) {
     pill.classList.add('picking');
     txt.textContent = 'Vybírám cíle';
+  } else if (isCountdown) {
+    pill.classList.add('countdown');
+    txt.textContent = `Za ${runtime.countdownLeft || 1} s…`;
   } else if (runtime.running && runtime.paused) {
     pill.classList.add('paused');
     txt.textContent = 'Pozastaveno';
   } else if (runtime.running) {
     pill.classList.add('running');
-    if (runtime.activeAction === 'scrolling') {
-      txt.textContent = runtime.scrollMax
-        ? `Scroll ${runtime.scrollAttempt}/${runtime.scrollMax}`
-        : 'Scrolluji…';
-    } else if (runtime.activeAction === 'waiting') {
-      txt.textContent = 'Čekám na cíl';
-    } else {
-      txt.textContent = 'Klikám';
-    }
+    txt.textContent = 'Klikám';
   } else {
     txt.textContent = 'Připraveno';
   }
 
   const profile = getProfile();
-  const displayCps = runtime.running
-    ? Number(runtime.cps || 0).toFixed(1)
-    : (1000 / Math.max(20, profile.intervalMs)).toFixed(1);
+  const displayCps =
+    runtime.running && !isCountdown
+      ? Number(runtime.cps || 0).toFixed(1)
+      : (1000 / Math.max(20, profile.intervalMs)).toFixed(1);
   el('cps-value').textContent = displayCps;
   el('clicks-value').textContent = S.formatNumber(runtime.totalClicks || 0);
   el('drift-value').textContent = Number(runtime.driftMs || 0).toFixed(1);
 
   btn.classList.toggle('running', runtime.running);
-  toggleLbl.textContent = runtime.running ? 'Zastavit' : 'Spustit';
+  toggleLbl.textContent = isCountdown ? 'Zrušit odpočet' : runtime.running ? 'Zastavit' : 'Spustit';
   toggleKbd.textContent = 'Alt+Shift+S';
 
-  pauseBtn.hidden = !runtime.running;
+  pauseBtn.hidden = !runtime.running || isCountdown;
   pauseBtn.classList.toggle('paused', runtime.paused);
   pauseBtn.innerHTML = runtime.paused
     ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7 5l12 7-12 7V5z"/></svg>'
@@ -953,6 +723,18 @@ function renderStatusOnly() {
 
   el('hud-toggle-btn').classList.toggle('active', Boolean(runtime.hudVisible));
   renderSparkline();
+}
+
+function setSelectOrAddOption(sel, valueStr, formatLabel) {
+  if ([...sel.options].some((o) => o.value === valueStr)) {
+    sel.value = valueStr;
+  } else {
+    const opt = document.createElement('option');
+    opt.value = valueStr;
+    opt.textContent = formatLabel(valueStr);
+    sel.appendChild(opt);
+    sel.value = valueStr;
+  }
 }
 
 function render() {
@@ -974,6 +756,8 @@ function render() {
   if (document.activeElement !== el('max-duration')) {
     el('max-duration').value = profile.maxDurationSec;
   }
+  el('stop-on-move-toggle').checked = Boolean(profile.stopOnMove);
+  el('stop-on-esc-toggle').checked = profile.stopOnEsc !== false;
   el('offset-toggle').checked = Boolean(profile.humanOffset);
   el('hud-pref-toggle').checked = Boolean(profile.showHud);
   el('ripple-toggle').checked = Boolean(profile.showRipple);
@@ -1002,26 +786,25 @@ function render() {
     b.classList.toggle('active', Number(b.dataset.ms) === profile.intervalMs);
   });
 
-  document.querySelectorAll('.segmented-3 button').forEach((b) => {
+  document.querySelectorAll('.segmented-2 button').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === profile.mode);
   });
 
-  const smartStrip = el('smart-strip');
-  smartStrip.hidden = profile.mode !== 'conditional';
-  if (profile.mode === 'conditional') {
-    el('smart-strip-text').textContent = formatScrollSummary(profile);
-  }
+  const cyclesSel = el('cycles-select');
+  setSelectOrAddOption(cyclesSel, String(profile.maxCycles || 0), (v) => `${v}× za sebou`);
+  const isParallel = profile.mode === 'parallel';
+  cyclesSel.disabled = isParallel;
+  el('cycles-field').classList.toggle('dimmed', isParallel);
 
-  const hints = {
-    sequential: 'Kliká cíle jeden po druhém (1 → 2 → 3).',
-    parallel: 'Kliká každý cíl samostatně podle jeho času.',
-    conditional: 'Umí počkat na prvek, hlídat text a posouvat stránku.',
-  };
-  el('mode-explain').textContent = hints[profile.mode] || hints.sequential;
+  const cdSel = el('countdown-select');
+  setSelectOrAddOption(cdSel, String(profile.countdownSec || 0), (v) => `Za ${v} s`);
+
+  el('mode-explain').textContent = isParallel
+    ? 'Kliká každý cíl samostatně podle jeho času.'
+    : 'Kliká cíle jeden po druhém (1 → 2 → 3).';
 
   renderBellCurve(profile.jitterMs, profile.jitterType);
   renderTargets(profile);
-  renderWorkflow(profile);
   renderProfiles(profile);
   renderStatusOnly();
 }
@@ -1041,7 +824,6 @@ document.querySelectorAll('.tab').forEach((tab) => {
 });
 
 el('profile-chip').addEventListener('click', () => switchTab('settings'));
-el('smart-config-btn').addEventListener('click', () => switchTab('workflow'));
 
 // --- Actions ---
 function triggerPick(options = {}) {
@@ -1146,12 +928,24 @@ el('jitter-range').addEventListener('input', async (e) => {
   renderBellCurve(getProfile().jitterMs, getProfile().jitterType);
 });
 
-document.querySelectorAll('.segmented-3 button').forEach((btn) => {
+document.querySelectorAll('.segmented-2 button').forEach((btn) => {
   btn.addEventListener('click', async () => {
-    getProfile().mode = btn.dataset.mode;
+    getProfile().mode = btn.dataset.mode === 'parallel' ? 'parallel' : 'sequential';
     await save();
     render();
   });
+});
+
+el('cycles-select').addEventListener('change', async (e) => {
+  getProfile().maxCycles = S.clampNumber(e.target.value, 0, 100000, 0);
+  await save();
+  render();
+});
+
+el('countdown-select').addEventListener('change', async (e) => {
+  getProfile().countdownSec = S.clampNumber(e.target.value, 0, 30, 0);
+  await save();
+  render();
 });
 
 el('hud-toggle-btn').addEventListener('click', () => {
@@ -1195,97 +989,6 @@ el('clear-targets-btn').addEventListener('click', async () => {
   await save();
   render();
 });
-
-// Workflow & Scroll controls
-el('wf-cond-toggle').addEventListener('change', async (e) => {
-  getProfile().mode = e.target.checked ? 'conditional' : 'sequential';
-  await save();
-  render();
-});
-
-el('wf-cycles').addEventListener('change', async (e) => {
-  getProfile().maxCycles = S.clampNumber(e.target.value, 0, 100000, 0);
-  await save();
-  render();
-});
-
-el('wf-default-missing').addEventListener('change', async (e) => {
-  const p = getProfile();
-  p.defaultOnMissing = e.target.value;
-  p.mode = 'conditional';
-  await save();
-  render();
-});
-
-el('scroll-dir').addEventListener('change', async (e) => {
-  const p = getProfile();
-  p.scrollDirection = e.target.value;
-  await save();
-  render();
-});
-
-el('scroll-step').addEventListener('change', async (e) => {
-  const p = getProfile();
-  p.scrollStepPx = S.clampNumber(e.target.value, 80, 2500, 450);
-  e.target.value = p.scrollStepPx;
-  await save();
-  render();
-});
-
-el('scroll-attempts').addEventListener('change', async (e) => {
-  const p = getProfile();
-  p.scrollMaxAttempts = S.clampNumber(e.target.value, 1, 20, 5);
-  e.target.value = p.scrollMaxAttempts;
-  await save();
-  render();
-});
-
-el('scroll-delay').addEventListener('change', async (e) => {
-  const p = getProfile();
-  p.scrollDelayMs = S.clampNumber(e.target.value, 100, 3000, 400);
-  e.target.value = p.scrollDelayMs;
-  await save();
-  render();
-});
-
-el('auto-scroll-toggle').addEventListener('change', async (e) => {
-  getProfile().autoScrollToTarget = e.target.checked;
-  await save();
-  render();
-});
-
-el('unify-steps-btn').addEventListener('click', async () => {
-  const p = getProfile();
-  p.targets.forEach((t) => {
-    t.onMissing = 'default';
-  });
-  await save();
-  render();
-});
-
-el('test-scroll-btn').addEventListener('click', () => {
-  showError('');
-  const p = getProfile();
-  chrome.runtime.sendMessage(
-    {
-      type: 'AC_TO_TAB',
-      payload: {
-        type: 'AC_TEST_SCROLL',
-        direction: p.scrollDirection === 'up' ? 'up' : 'down',
-        stepPx: p.scrollStepPx,
-      },
-    },
-    (res) => {
-      void chrome.runtime.lastError;
-      if (!res || !res.ok) {
-        showError(formatTabError(res, 'Na této stránce nelze testovat posouvání.'));
-      }
-    }
-  );
-});
-
-el('wf-record-btn').addEventListener('click', triggerRecord);
-el('wf-pick-btn').addEventListener('click', triggerPick);
 
 // Profiles & Settings
 el('profile-select').addEventListener('change', async (e) => {
@@ -1395,6 +1098,16 @@ el('max-duration').addEventListener('change', async (e) => {
   await save();
 });
 
+el('stop-on-move-toggle').addEventListener('change', async (e) => {
+  getProfile().stopOnMove = e.target.checked;
+  await save();
+});
+
+el('stop-on-esc-toggle').addEventListener('change', async (e) => {
+  getProfile().stopOnEsc = e.target.checked;
+  await save();
+});
+
 el('offset-toggle').addEventListener('change', async (e) => {
   getProfile().humanOffset = e.target.checked;
   await save();
@@ -1498,14 +1211,14 @@ function pollStatus() {
         }
         renderStatusOnly();
         if (prevStep !== runtime.activeStepIndex || prevRunning !== runtime.running) {
-          if (el('panel-workflow').classList.contains('active')) {
-            renderWorkflow(getProfile());
-          }
           el('target-list')
             .querySelectorAll('.target-card')
             .forEach((card) => {
               const idx = Number(card.dataset.targetIndex);
-              card.classList.toggle('active-step', runtime.running && runtime.activeStepIndex === idx);
+              card.classList.toggle(
+                'active-step',
+                runtime.running && runtime.activeAction !== 'countdown' && runtime.activeStepIndex === idx
+              );
             });
         }
       }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Auto Clicker v3.3</title>
+  <title>Auto Clicker v3.4</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -19,7 +19,7 @@
         <div class="brand-text">
           <div class="title-row">
             <h1>Auto Clicker</h1>
-            <span class="ver-badge">v3.3</span>
+            <span class="ver-badge">v3.4</span>
           </div>
           <div id="status-pill" class="status-pill">
             <span class="status-dot"></span>
@@ -47,11 +47,10 @@
       </div>
     </header>
 
-    <!-- 4-tab segmented navigation -->
+    <!-- 3-tab segmented navigation -->
     <nav class="tabs" role="tablist">
       <button class="tab active" type="button" data-tab="click" role="tab">Klikání</button>
       <button class="tab" type="button" data-tab="targets" role="tab">Cíle (<span id="targets-count">0</span>)</button>
-      <button class="tab" type="button" data-tab="workflow" role="tab">Workflow</button>
       <button class="tab" type="button" data-tab="settings" role="tab">Nastavení</button>
     </nav>
 
@@ -165,24 +164,40 @@
         </div>
       </section>
 
-      <!-- 3-way Mode Segmented Toggle + Smart Scroll Strip -->
-      <div class="mode-block">
-        <div class="segmented-3" role="radiogroup" aria-label="Způsob klikání">
-          <button type="button" data-mode="sequential" class="active">Postupně</button>
+      <!-- Mode, Cycles & Countdown -->
+      <section class="card mode-card">
+        <div class="segmented-2" role="radiogroup" aria-label="Způsob klikání">
+          <button type="button" data-mode="sequential" class="active">Postupně (1 → 2)</button>
           <button type="button" data-mode="parallel">Najednou</button>
-          <button type="button" data-mode="conditional">Chytrý</button>
         </div>
 
-        <div id="smart-strip" class="smart-strip" hidden>
-          <span id="smart-strip-text" class="smart-strip-text">Scroll: ↓ 450 px · 5× pokusů</span>
-          <button id="smart-config-btn" type="button" class="tiny-btn cyan">Nastavit →</button>
+        <div class="two-col mode-options">
+          <div class="field" id="cycles-field">
+            <label for="cycles-select">Opakování</label>
+            <select id="cycles-select">
+              <option value="0">Stále dokola</option>
+              <option value="1">1× průchod</option>
+              <option value="3">3× za sebou</option>
+              <option value="5">5× za sebou</option>
+              <option value="10">10× za sebou</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="countdown-select">Odpočet</label>
+            <select id="countdown-select">
+              <option value="0">Ihned</option>
+              <option value="3">Za 3 s</option>
+              <option value="5">Za 5 s</option>
+              <option value="10">Za 10 s</option>
+            </select>
+          </div>
         </div>
 
         <div class="mini-status-bar">
           <span id="mode-explain" class="micro-pill">Kliká cíle jeden po druhém (1 → 2 → 3).</span>
           <button id="hud-toggle-btn" class="link-btn" type="button" title="Zobrazí nebo skryje plovoucí ovládání přímo na stránce">Mini-HUD</button>
         </div>
-      </div>
+      </section>
     </main>
 
     <!-- TAB 2: Cíle -->
@@ -201,7 +216,7 @@
         <button id="picker-btn" type="button" class="secondary-btn accent-outline" title="Vyber postupně kolik chceš tlačítek a klikni Hotovo">
           + Vybrat cíle na stránce
         </button>
-        <button id="targets-record-btn" type="button" class="secondary-btn" title="Nahraj sekvenci kliků a scrollování na stránce">
+        <button id="targets-record-btn" type="button" class="secondary-btn" title="Nahraj sekvenci kliků na stránce">
           ● Nahrát kroky
         </button>
       </div>
@@ -209,95 +224,38 @@
       <div class="autoheal-bar">Klikni na ✎ pro úpravu názvu, pauzy, test nebo změnu tlačítka</div>
     </main>
 
-    <!-- TAB 3: Workflow -->
-    <main id="panel-workflow" class="panel">
-      <section class="card wf-banner">
-        <label class="wf-switch-row">
-          <div>
-            <div class="section-label">Režim Chytrý (podmínky a scroll)</div>
-            <div class="sub-hint">Umí počkat na prvek, hlídat text nebo posouvat stránku</div>
-          </div>
-          <input id="wf-cond-toggle" type="checkbox" />
-        </label>
-        <div class="card-sep"></div>
-        <div class="wf-cycle-row">
-          <label for="wf-cycles">Opakování seznamu</label>
-          <select id="wf-cycles">
-            <option value="0">Stále dokola</option>
-            <option value="1">Jen 1× průchod</option>
-            <option value="3">3× za sebou</option>
-            <option value="5">5× za sebou</option>
-            <option value="10">10× za sebou</option>
-          </select>
-        </div>
-      </section>
-
-      <!-- Scroll Configuration Card -->
-      <section class="card scroll-card">
-        <div class="field-head">
-          <span class="section-label">Posouvání stránky (Scroll)</span>
-          <button id="test-scroll-btn" type="button" class="tiny-btn cyan" title="Hned zkusí posunout otevřenou stránku podle nastavení níže">
-            Zkusit scroll
-          </button>
-        </div>
-
-        <div class="two-col">
-          <div class="field">
-            <label for="wf-default-missing">Když cíl chybí</label>
-            <select id="wf-default-missing">
-              <option value="scroll_retry">Posouvat stránku</option>
-              <option value="wait">Chvíli počkat</option>
-              <option value="skip">Přeskočit krok</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="scroll-dir">Směr hledání</label>
-            <select id="scroll-dir">
-              <option value="down">Dolů ↓</option>
-              <option value="up">Nahoru ↑</option>
-              <option value="both">Oběma směry ⇅</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="three-col">
-          <div class="field">
-            <label for="scroll-step">Krok (px)</label>
-            <input id="scroll-step" type="number" min="80" max="2500" step="50" value="450" />
-          </div>
-          <div class="field">
-            <label for="scroll-attempts">Pokusů</label>
-            <input id="scroll-attempts" type="number" min="1" max="20" step="1" value="5" />
-          </div>
-          <div class="field">
-            <label for="scroll-delay">Čekat (ms)</label>
-            <input id="scroll-delay" type="number" min="100" max="3000" step="50" value="400" />
-          </div>
-        </div>
-
-        <div class="scroll-footer-row">
-          <label class="inline-check">
-            <input id="auto-scroll-toggle" type="checkbox" checked />
-            <span>Před klikem posunout na cíl</span>
-          </label>
-          <button id="unify-steps-btn" type="button" class="tiny-btn accent" hidden title="Přepne všechny kroky na výchozí chování nastavené výše">
-            Použít všem
-          </button>
-        </div>
-      </section>
-
-      <div id="workflow-list" class="workflow-list"></div>
-
-      <div class="btn-row-2">
-        <button id="wf-record-btn" type="button" class="secondary-btn">● Nahrát kroky</button>
-        <button id="wf-pick-btn" type="button" class="secondary-btn accent-outline">+ Přidat kroky</button>
-      </div>
-    </main>
-
-    <!-- TAB 4: Nastavení & Profily -->
+    <!-- TAB 3: Nastavení & Profily -->
     <main id="panel-settings" class="panel">
       <section class="card settings-card">
-        <span class="section-label">Klikání a limity</span>
+        <span class="section-label">Bezpečnost a ovládání</span>
+        <label class="toggle-row compact safety" title="Jakmile pohneš myší, klikání se okamžitě samo zastaví">
+          <span>Pojistka: zastavit pohybem myši</span>
+          <input id="stop-on-move-toggle" type="checkbox" />
+        </label>
+        <label class="toggle-row compact" title="Klávesa ESC zastaví odpočet i spuštěné klikání">
+          <span>Zastavit klikání klávesou ESC</span>
+          <input id="stop-on-esc-toggle" type="checkbox" checked />
+        </label>
+        <label class="toggle-row compact">
+          <span>Plovoucí ovládání na stránce (Mini-HUD)</span>
+          <input id="hud-pref-toggle" type="checkbox" checked />
+        </label>
+        <label class="toggle-row compact">
+          <span>Zobrazit kroužek při kliknutí</span>
+          <input id="ripple-toggle" type="checkbox" checked />
+        </label>
+        <label class="toggle-row compact">
+          <span>Pípnutí při startu a zastavení</span>
+          <input id="sound-toggle" type="checkbox" />
+        </label>
+        <label class="toggle-row compact">
+          <span>Lehce měnit místo kliku v tlačítku</span>
+          <input id="offset-toggle" type="checkbox" checked />
+        </label>
+      </section>
+
+      <section class="card settings-card">
+        <span class="section-label">Výchozí chování a limity</span>
         <div class="two-col">
           <div class="field">
             <label for="btn-type">Tlačítko myši</label>
@@ -327,23 +285,6 @@
             <input id="max-duration" type="number" min="0" max="86400" value="0" />
           </div>
         </div>
-
-        <label class="toggle-row compact">
-          <span>Plovoucí ovládání na stránce (Mini-HUD)</span>
-          <input id="hud-pref-toggle" type="checkbox" checked />
-        </label>
-        <label class="toggle-row compact">
-          <span>Zobrazit kroužek při kliknutí</span>
-          <input id="ripple-toggle" type="checkbox" checked />
-        </label>
-        <label class="toggle-row compact">
-          <span>Pípnutí při startu a zastavení</span>
-          <input id="sound-toggle" type="checkbox" />
-        </label>
-        <label class="toggle-row compact">
-          <span>Lehce měnit místo kliku v tlačítku</span>
-          <input id="offset-toggle" type="checkbox" checked />
-        </label>
       </section>
 
       <section class="card settings-card">
