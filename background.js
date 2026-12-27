@@ -1,4 +1,4 @@
-/* Auto Clicker v4.1 — Manifest V3 Service Worker */
+/* Auto Clicker v4.2.0 — Manifest V3 Service Worker */
 importScripts('shared.js', 'i18n.js');
 
 const S = globalThis.ACShared;
@@ -6,26 +6,23 @@ const S = globalThis.ACShared;
 async function ensureConfig() {
   const saved = await chrome.storage.local.get(['acConfig']);
   const cfg = S.migrateConfig(saved.acConfig);
-  if (!saved.acConfig || saved.acConfig.version !== 3 || !saved.acConfig.lang) {
+  const hasLegacyTrustedClick = Boolean(
+    saved.acConfig &&
+      (saved.acConfig.trustedClick ||
+        (Array.isArray(saved.acConfig.profiles) &&
+          saved.acConfig.profiles.some((profile) =>
+            profile && Object.prototype.hasOwnProperty.call(profile, 'trustedClick')
+          )))
+  );
+  if (!saved.acConfig || saved.acConfig.version !== 3 || !saved.acConfig.lang || hasLegacyTrustedClick) {
     await chrome.storage.local.set({ acConfig: cfg });
   }
   return cfg;
 }
 
+// Do not inject into every open tab. Page access is granted on demand by activeTab.
 chrome.runtime.onInstalled.addListener(async () => {
   await ensureConfig();
-  try {
-    const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
-    for (const tab of tabs) {
-      if (!tab.id || isRestrictedUrl(tab.url)) continue;
-      chrome.scripting
-        .executeScript({
-          target: { tabId: tab.id },
-          files: ['shared.js', 'i18n.js', 'content.js'],
-        })
-        .catch(() => {});
-    }
-  } catch (_) {}
 });
 
 function isRestrictedUrl(url = '') {
@@ -38,137 +35,6 @@ function isRestrictedUrl(url = '') {
     url.startsWith('view-source:') ||
     url.startsWith('https://chromewebstore.google.com')
   );
-}
-
-// --- Chrome Debugger Trusted Click Support (isTrusted: true) ---
-const attachedTabs = new Set();
-const attachPending = new Map();
-
-async function ensureDebugger(tabId) {
-  if (!tabId || !chrome.debugger) return { ok: false, error: 'unsupported' };
-  if (attachedTabs.has(tabId)) return { ok: true };
-  if (attachPending.has(tabId)) return attachPending.get(tabId);
-
-  const p = (async () => {
-    try {
-      await chrome.debugger.attach({ tabId }, '1.3');
-      attachedTabs.add(tabId);
-      return { ok: true };
-    } catch (err) {
-      const msg = err && err.message ? err.message : '';
-      // If somehow already attached to this extension, mark as attached.
-      if (/Another debugger is already attached/i.test(msg)) {
-        return { ok: false, error: 'already-attached', detail: msg };
-      }
-      return { ok: false, error: 'attach-failed', detail: msg };
-    } finally {
-      attachPending.delete(tabId);
-    }
-  })();
-  attachPending.set(tabId, p);
-  return p;
-}
-
-async function detachDebugger(tabId) {
-  if (!tabId || !chrome.debugger || !attachedTabs.has(tabId)) {
-    attachedTabs.delete(tabId);
-    return { ok: true };
-  }
-  attachedTabs.delete(tabId);
-  try {
-    await chrome.debugger.detach({ tabId });
-  } catch (_) {}
-  return { ok: true };
-}
-
-function cdpButtonParams(button) {
-  switch (button) {
-    case 'right':
-      return { cdpBtn: 'right', pressedMask: 2 };
-    case 'middle':
-      return { cdpBtn: 'middle', pressedMask: 4 };
-    default:
-      return { cdpBtn: 'left', pressedMask: 1 };
-  }
-}
-
-async function dispatchTrustedMouseClick(tabId, x, y, button = 'left') {
-  const att = await ensureDebugger(tabId);
-  if (!att.ok) return att;
-
-  const target = { tabId };
-  const safeX = Number(x) || 0;
-  const safeY = Number(y) || 0;
-  const { cdpBtn, pressedMask } = cdpButtonParams(button);
-
-  try {
-    await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
-      type: 'mouseMoved',
-      x: safeX,
-      y: safeY,
-      button: 'none',
-      buttons: 0,
-    });
-
-    if (button === 'double') {
-      for (let clickCount = 1; clickCount <= 2; clickCount += 1) {
-        await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
-          type: 'mousePressed',
-          x: safeX,
-          y: safeY,
-          button: 'left',
-          buttons: 1,
-          clickCount,
-        });
-        await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
-          type: 'mouseReleased',
-          x: safeX,
-          y: safeY,
-          button: 'left',
-          buttons: 0,
-          clickCount,
-        });
-      }
-    } else {
-      await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
-        type: 'mousePressed',
-        x: safeX,
-        y: safeY,
-        button: cdpBtn,
-        buttons: pressedMask,
-        clickCount: 1,
-      });
-      await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
-        type: 'mouseReleased',
-        x: safeX,
-        y: safeY,
-        button: cdpBtn,
-        buttons: 0,
-        clickCount: 1,
-      });
-    }
-    return { ok: true };
-  } catch (err) {
-    attachedTabs.delete(tabId);
-    return { ok: false, error: 'dispatch-failed', detail: err && err.message ? err.message : '' };
-  }
-}
-
-if (chrome.debugger && chrome.debugger.onDetach) {
-  chrome.debugger.onDetach.addListener((source, reason) => {
-    const tabId = source && source.tabId;
-    if (!tabId) return;
-    attachedTabs.delete(tabId);
-    if (reason === 'canceled_by_user') {
-      chrome.tabs.sendMessage(tabId, { type: 'AC_STOP', reason: 'debugger-canceled' }).catch(() => {});
-    }
-  });
-}
-
-if (chrome.tabs && chrome.tabs.onRemoved) {
-  chrome.tabs.onRemoved.addListener((tabId) => {
-    attachedTabs.delete(tabId);
-  });
 }
 
 function setBadge(tabId, state) {
@@ -238,10 +104,17 @@ async function sendToActiveTab(message) {
       });
       const res = await chrome.tabs.sendMessage(tab.id, message);
       return attachMeta(res);
-    } catch (__) {
+    } catch (err) {
+      const detail = err && err.message ? err.message : '';
+      const needsActiveTab = /cannot access (?:contents of|the page)|permission to access|not allowed to access/i.test(detail);
       return {
         ok: false,
-        error: tab.url && tab.url.startsWith('file://') ? 'file-restricted' : 'inject-failed',
+        error: tab.url && tab.url.startsWith('file://')
+          ? 'file-restricted'
+          : needsActiveTab
+            ? 'active-tab-required'
+            : 'inject-failed',
+        detail,
         tabId: tab.id,
         tabUrl: tab.url || '',
         windowId: tab.windowId,
@@ -284,24 +157,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     setBadge(tabId, state);
     sendResponse({ ok: true });
     return false;
-  }
-
-  if (msg.type === 'AC_DEBUGGER_ATTACH') {
-    const tabId = sender.tab && sender.tab.id;
-    ensureDebugger(tabId).then((res) => sendResponse(res));
-    return true;
-  }
-
-  if (msg.type === 'AC_DEBUGGER_DETACH') {
-    const tabId = sender.tab && sender.tab.id;
-    detachDebugger(tabId).then((res) => sendResponse(res));
-    return true;
-  }
-
-  if (msg.type === 'AC_TRUSTED_CLICK') {
-    const tabId = sender.tab && sender.tab.id;
-    dispatchTrustedMouseClick(tabId, msg.x, msg.y, msg.button).then((res) => sendResponse(res));
-    return true;
   }
 
   if (msg.type === 'AC_SAVE_RECORDED_STEPS') {
