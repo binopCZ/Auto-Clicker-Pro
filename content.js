@@ -1,4 +1,4 @@
-/* Auto Clicker v3.1 — Smart Content Engine, Auto-Heal Picker, Recorder & Mini-HUD */
+/* Auto Clicker v3.2 — Smart Content Engine, Multi-Target Picker, Recorder & Mini-HUD */
 (() => {
   if (typeof window.__acV3Alive === 'function') {
     try {
@@ -32,6 +32,9 @@
   let healTotal = 0;
   let sessionHeals = {};
   let activeStepIndex = -1;
+  let activeAction = ''; // '' | 'scrolling' | 'waiting'
+  let scrollAttempt = 0;
+  let scrollMax = 0;
   let startedAt = 0;
   let elapsedBeforePause = 0;
   let clickTimestamps = [];
@@ -308,6 +311,7 @@
       case 'testid':
       case 'id':
       case 'aria':
+      case 'attr':
       case 'css':
         return queryShadowChain(fb.value) || findInOpenShadows(fb.value);
       case 'xpath':
@@ -372,6 +376,12 @@
     const aria = el.getAttribute && el.getAttribute('aria-label');
     if (aria && aria.length < 60) {
       const s = `${el.tagName.toLowerCase()}[aria-label="${CSS.escape(aria)}"]`;
+      if (isUniqueIn(s, root)) return s;
+    }
+
+    const nameAttr = el.getAttribute && el.getAttribute('name');
+    if (nameAttr && nameAttr.length < 60) {
+      const s = `${el.tagName.toLowerCase()}[name="${CSS.escape(nameAttr)}"]`;
       if (isUniqueIn(s, root)) return s;
     }
 
@@ -445,6 +455,8 @@
       score = 90;
     } else if (el.getAttribute && el.getAttribute('aria-label')) {
       score = 84;
+    } else if (el.getAttribute && el.getAttribute('name')) {
+      score = 80;
     } else if (getElementText(el)) {
       score = 76;
     }
@@ -492,6 +504,12 @@
       if (s !== selector) fallbacks.push({ kind: 'aria', value: s });
     }
 
+    const nameAttr = el.getAttribute && el.getAttribute('name');
+    if (nameAttr && nameAttr.length < 60) {
+      const s = `${el.tagName.toLowerCase()}[name="${CSS.escape(nameAttr)}"]`;
+      if (s !== selector) fallbacks.push({ kind: 'attr', value: s });
+    }
+
     const rawText = getElementText(el);
     if (rawText && rawText.length >= 2 && rawText.length <= 36) {
       fallbacks.push({
@@ -520,7 +538,7 @@
       useCustomInterval: false,
       enabled: true,
       condition: 'visible',
-      onMissing: 'skip',
+      onMissing: 'default',
       stability: S.computeStabilityScore({ selector, fallbacks, inShadow }),
       healCount: 0,
     });
@@ -647,37 +665,159 @@
     });
   }
 
+  // --- Smart Viewport & Scroll Helpers ---
+  function isInViewport(el) {
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const vw = window.innerWidth || document.documentElement.clientWidth;
+    return r.bottom > 4 && r.right > 4 && r.top < vh - 4 && r.left < vw - 4;
+  }
+
+  function findLargestScrollableContainer() {
+    let best = null;
+    let bestArea = 0;
+    const els = document.querySelectorAll('main, [role="main"], section, div');
+    for (let i = 0; i < els.length && i < 350; i++) {
+      const el = els[i];
+      if (isOwnOverlay(el)) continue;
+      if (el.scrollHeight <= el.clientHeight + 24) continue;
+      const st = window.getComputedStyle(el);
+      if (st.overflowY !== 'auto' && st.overflowY !== 'scroll') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 180 || r.height < 180) continue;
+      const area = r.width * r.height;
+      if (area > bestArea) {
+        bestArea = area;
+        best = el;
+      }
+    }
+    return best;
+  }
+
+  function performScrollStep(deltaY) {
+    const winBefore = window.scrollY || document.documentElement.scrollTop || 0;
+    const maxWinScroll =
+      Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0) -
+      window.innerHeight;
+
+    const canScrollWin =
+      maxWinScroll > 8 &&
+      ((deltaY > 0 && winBefore < maxWinScroll - 2) || (deltaY < 0 && winBefore > 2));
+
+    if (canScrollWin) {
+      window.scrollBy({ top: deltaY, behavior: 'smooth' });
+      return { target: 'window', moved: true, atEnd: false };
+    }
+
+    const container = findLargestScrollableContainer();
+    if (container) {
+      const before = container.scrollTop;
+      const maxC = container.scrollHeight - container.clientHeight;
+      if ((deltaY > 0 && before < maxC - 2) || (deltaY < 0 && before > 2)) {
+        container.scrollBy({ top: deltaY, behavior: 'smooth' });
+        return { target: 'container', moved: true, atEnd: false };
+      }
+      return { target: 'container', moved: false, atEnd: true };
+    }
+
+    return { target: 'window', moved: false, atEnd: true };
+  }
+
+  function matchesStepCondition(el, target) {
+    if (!el || !el.isConnected) return false;
+    if (target.condition === 'text_match' && target.matchText) {
+      const txt = getElementText(el).toLowerCase();
+      if (!txt.includes(target.matchText.toLowerCase())) return false;
+    }
+    if (target.condition === 'always') return true;
+    return isVisible(el);
+  }
+
+  async function ensureElementInView(el, profile, curToken) {
+    if (!el || !profile.autoScrollToTarget || isInViewport(el)) return;
+    const instant = (profile.intervalMs || 100) < 220;
+    try {
+      el.scrollIntoView({ behavior: instant ? 'instant' : 'smooth', block: 'center', inline: 'center' });
+    } catch (_) {}
+    const waitMs = instant ? 25 : 140;
+    await sleepUntil(performance.now() + waitMs, curToken);
+  }
+
   // --- Workflow Condition Helpers ---
   async function resolveStepTarget(target, profile, curToken) {
     const res = findElementSmart(target);
-    if (res.el) {
-      if (target.condition === 'text_match' && target.matchText) {
-        const txt = getElementText(res.el).toLowerCase();
-        if (!txt.includes(target.matchText.toLowerCase())) {
-          return { el: null, healed: false };
-        }
+    if (res.el && matchesStepCondition(res.el, target)) {
+      if (profile.mode === 'conditional' && target.condition !== 'always') {
+        await ensureElementInView(res.el, profile, curToken);
+        if (!running || token !== curToken) return { el: null, healed: false };
       }
-      if (target.condition === 'always' || isVisible(res.el)) {
-        return res;
-      }
+      activeAction = '';
+      scrollAttempt = 0;
+      scrollMax = 0;
+      return res;
     }
 
     if (profile.mode !== 'conditional') return { el: null, healed: false };
 
-    if (target.onMissing === 'scroll_retry') {
-      window.scrollBy({ top: 320, behavior: 'smooth' });
-      const ok = await sleepUntil(performance.now() + 360, curToken);
-      if (!ok) return { el: null, healed: false };
-      const retry = findElementSmart(target);
-      if (retry.el) {
-        try {
-          retry.el.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
-        } catch (_) {}
-      }
-      return retry;
-    }
+    const effectiveOnMissing =
+      !target.onMissing || target.onMissing === 'default'
+        ? profile.defaultOnMissing || 'scroll_retry'
+        : target.onMissing;
 
-    if (target.onMissing === 'wait' || target.condition === 'wait_visible') {
+    if (effectiveOnMissing === 'scroll_retry') {
+      const maxAttempts = S.clampNumber(profile.scrollMaxAttempts, 1, 20, 5);
+      const stepPx = S.clampNumber(profile.scrollStepPx, 80, 2500, 450);
+      const delayMs = S.clampNumber(profile.scrollDelayMs, 100, 3000, 400);
+      let dir = profile.scrollDirection === 'up' ? -1 : 1;
+
+      activeAction = 'scrolling';
+      scrollMax = maxAttempts;
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        if (!running || token !== curToken) break;
+        if (paused) {
+          const resumed = await waitWhilePaused(curToken);
+          if (!resumed) break;
+        }
+        scrollAttempt = attempt;
+        updateHud();
+
+        let scrolled = performScrollStep(dir * stepPx);
+        if (!scrolled.moved && profile.scrollDirection === 'both') {
+          dir = -dir;
+          scrolled = performScrollStep(dir * stepPx);
+        }
+
+        const ok = await sleepUntil(performance.now() + delayMs, curToken);
+        if (!ok) break;
+
+        const retry = findElementSmart(target);
+        if (retry.el && matchesStepCondition(retry.el, target)) {
+          await ensureElementInView(retry.el, profile, curToken);
+          activeAction = '';
+          scrollAttempt = 0;
+          scrollMax = 0;
+          updateHud();
+          return retry;
+        }
+
+        if (!scrolled.moved && profile.scrollDirection !== 'both') {
+          // Reached end of page; wait one more moment for lazy content then stop scrolling
+          break;
+        }
+      }
+
+      activeAction = '';
+      scrollAttempt = 0;
+      scrollMax = 0;
+      updateHud();
+    } else if (effectiveOnMissing === 'wait' || target.condition === 'wait_visible') {
+      activeAction = 'waiting';
+      scrollAttempt = 0;
+      scrollMax = 0;
+      updateHud();
       const deadline = performance.now() + (target.waitTimeoutMs || 2500);
       while (running && token === curToken && performance.now() < deadline) {
         if (paused) {
@@ -685,10 +825,17 @@
           if (!resumed) break;
         }
         const retry = findElementSmart(target);
-        if (retry.el && isVisible(retry.el)) return retry;
+        if (retry.el && matchesStepCondition(retry.el, target)) {
+          await ensureElementInView(retry.el, profile, curToken);
+          activeAction = '';
+          updateHud();
+          return retry;
+        }
         const ok = await sleepUntil(performance.now() + 140, curToken);
         if (!ok) break;
       }
+      activeAction = '';
+      updateHud();
     }
 
     return { el: null, healed: false };
@@ -729,7 +876,7 @@
 
   function notifyState(state) {
     try {
-      chrome.runtime.sendMessage({ type: 'AC_STATE', state, running, paused, recording });
+      chrome.runtime.sendMessage({ type: 'AC_STATE', state, running, paused, recording, pickerActive });
     } catch (_) {}
   }
 
@@ -752,6 +899,9 @@
     running = false;
     paused = false;
     activeStepIndex = -1;
+    activeAction = '';
+    scrollAttempt = 0;
+    scrollMax = 0;
     token += 1;
     stopSparkSampler();
     if (profile && Object.keys(sessionHeals).length) {
@@ -794,6 +944,7 @@
 
   async function startEngine() {
     if (recording && stopRecordFn) await stopRecordFn(true);
+    if (pickerActive && stopPickerFn) stopPickerFn(true);
     const profile = await loadProfile();
     const activeTargets = (profile.targets || []).filter((t) => t.enabled && t.selector);
     if (!activeTargets.length) {
@@ -810,6 +961,9 @@
     healTotal = 0;
     sessionHeals = {};
     activeStepIndex = 0;
+    activeAction = '';
+    scrollAttempt = 0;
+    scrollMax = 0;
     elapsedBeforePause = 0;
     startedAt = performance.now();
     clickTimestamps = [];
@@ -836,7 +990,7 @@
           }
           if (checkLimits(profile)) break;
           const res = findElementSmart(target);
-          if (res.el) {
+          if (res.el && matchesStepCondition(res.el, target)) {
             if (res.healed) {
               healTotal += 1;
               sessionHeals[target.id] = (sessionHeals[target.id] || 0) + 1;
@@ -1126,7 +1280,13 @@
     pill.classList.toggle('idle', !running);
 
     if (running && !paused) {
-      hudRefs.state.textContent = 'BĚŽÍ';
+      if (activeAction === 'scrolling') {
+        hudRefs.state.textContent = scrollMax ? `SCROLL ${scrollAttempt}/${scrollMax}` : 'SCROLL';
+      } else if (activeAction === 'waiting') {
+        hudRefs.state.textContent = 'ČEKÁM';
+      } else {
+        hudRefs.state.textContent = 'BĚŽÍ';
+      }
       hudRefs.pauseBtn.classList.remove('start');
       hudRefs.pauseBtn.innerHTML =
         '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
@@ -1146,44 +1306,204 @@
     hudRefs.clicks.textContent = S.formatNumber(totalClicks);
   }
 
-  // --- Smart Shadow-Piercing Element Picker ---
+  // --- Helper: serialize storage mutations during rapid multi-target picking ---
+  let storageQueue = Promise.resolve();
+  function enqueueStorage(task) {
+    storageQueue = storageQueue.then(task, task);
+    return storageQueue;
+  }
+
+  // --- Continuous Multi-Target Shadow-Piercing Element Picker ---
   function startPicker() {
-    if (pickerActive) return;
+    if (pickerActive) return buildStatus();
     if (recording && stopRecordFn) stopRecordFn(true);
+    if (running) stopEngine();
     pickerActive = true;
+
+    const sessionTargets = []; // [{ id, label, el, pin }]
+    let moveRaf = 0;
+    let pinRaf = 0;
+    let pendingEvent = null;
 
     const hoverBox = document.createElement('div');
     hoverBox.setAttribute('data-ac-overlay', '1');
     hoverBox.style.cssText =
-      'position:fixed;pointer-events:none;z-index:2147483645;border:2px solid #10b981;background:rgba(16,185,129,0.14);border-radius:8px;box-shadow:0 0 0 1px rgba(6,182,212,0.4),0 0 18px rgba(16,185,129,0.3);transition:all 55ms ease-out;';
+      'position:fixed;pointer-events:none;z-index:2147483644;border:2px solid #10b981;background:rgba(16,185,129,0.14);border-radius:8px;box-shadow:0 0 0 1px rgba(6,182,212,0.4),0 0 18px rgba(16,185,129,0.28);transition:left 45ms ease-out,top 45ms ease-out,width 45ms ease-out,height 45ms ease-out;display:none;';
     document.documentElement.appendChild(hoverBox);
 
     const tip = document.createElement('div');
     tip.setAttribute('data-ac-overlay', '1');
     tip.style.cssText =
-      'position:fixed;pointer-events:none;z-index:2147483646;padding:4px 9px;border-radius:7px;background:rgba(11,15,23,0.94);color:#f1f5f9;border:1px solid rgba(16,185,129,0.5);font:600 11px/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,0.4);';
+      'position:fixed;pointer-events:none;z-index:2147483645;padding:4px 9px;border-radius:7px;background:rgba(11,15,23,0.94);color:#f1f5f9;border:1px solid rgba(16,185,129,0.5);font:600 11px/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,0.4);display:none;';
     document.documentElement.appendChild(tip);
 
-    const banner = document.createElement('div');
-    banner.setAttribute('data-ac-overlay', '1');
-    banner.textContent = 'Klikni na tlačítko na stránce, které chceš přidat • ESC = zrušit';
-    banner.style.cssText = [
-      'position:fixed',
-      'top:14px',
-      'left:50%',
-      'transform:translateX(-50%)',
-      'padding:8px 16px',
-      'border-radius:999px',
-      'background:rgba(11,15,23,0.94)',
-      'backdrop-filter:blur(14px)',
-      'color:#f8fafc',
-      'border:1px solid rgba(16,185,129,0.6)',
-      'font:600 12px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif',
-      'z-index:2147483647',
-      'pointer-events:none',
-      'box-shadow:0 10px 28px rgba(0,0,0,0.48)',
-    ].join(';');
-    document.documentElement.appendChild(banner);
+    // Floating Shadow DOM toolbar
+    const pickerHost = document.createElement('div');
+    pickerHost.setAttribute('data-ac-overlay', '1');
+    pickerHost.style.cssText =
+      'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2147483647;';
+    const pickerShadow = pickerHost.attachShadow({ mode: 'open' });
+
+    const pStyle = document.createElement('style');
+    pStyle.textContent = `
+      :host { all: initial; }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 7px 9px 7px 14px;
+        border-radius: 999px;
+        background: rgba(11, 15, 23, 0.94);
+        backdrop-filter: blur(16px) saturate(150%);
+        -webkit-backdrop-filter: blur(16px) saturate(150%);
+        color: #f8fafc;
+        border: 1px solid rgba(16, 185, 129, 0.62);
+        font: 600 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 22px rgba(16, 185, 129, 0.16);
+        user-select: none;
+        white-space: nowrap;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: #06b6d4;
+        box-shadow: 0 0 10px #06b6d4;
+        flex-shrink: 0;
+      }
+      .hint {
+        color: #94a3b8;
+        font-weight: 500;
+        font-size: 11px;
+      }
+      .btn {
+        border-radius: 999px;
+        font: 600 11px/1 system-ui, sans-serif;
+        padding: 6px 10px;
+        cursor: pointer;
+        border: 1px solid rgba(255,255,255,0.16);
+        background: rgba(255,255,255,0.08);
+        color: #e2e8f0;
+        transition: background 120ms ease, filter 120ms ease, opacity 120ms ease;
+      }
+      .btn:hover:not(:disabled) { background: rgba(255,255,255,0.17); color: #fff; }
+      .btn:disabled { opacity: 0.4; cursor: default; }
+      .btn-done {
+        border: none;
+        background: linear-gradient(135deg, #10b981, #059669);
+        color: #032016;
+        font-weight: 800;
+        padding: 6px 13px;
+      }
+      .btn-done:hover { filter: brightness(1.08); background: linear-gradient(135deg, #10b981, #059669); color: #032016; }
+      .btn-cancel:hover { background: rgba(239,68,68,0.22); border-color: rgba(239,68,68,0.5); color: #fecaca; }
+    `;
+
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    const statusLabel = document.createElement('span');
+    statusLabel.textContent = 'Klikej na cíle (0)';
+    const hint = document.createElement('span');
+    hint.className = 'hint';
+    hint.textContent = '· můžeš scrollovat';
+    const undoBtn = document.createElement('button');
+    undoBtn.type = 'button';
+    undoBtn.className = 'btn';
+    undoBtn.textContent = '↶ Zpět';
+    undoBtn.disabled = true;
+    undoBtn.title = 'Odebrat naposledy vybraný cíl';
+    const doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'btn btn-done';
+    doneBtn.textContent = 'Hotovo';
+    doneBtn.title = 'Ukončit výběr a nechat cíle uložené (ESC / Enter)';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn btn-cancel';
+    cancelBtn.textContent = 'Zrušit';
+    cancelBtn.title = 'Zrušit cíle přidané během tohoto výběru';
+
+    bar.append(dot, statusLabel, hint, undoBtn, doneBtn, cancelBtn);
+    pickerShadow.append(pStyle, bar);
+    document.documentElement.appendChild(pickerHost);
+
+    const isFromPickerBar = (e) => {
+      const path = e.composedPath ? e.composedPath() : [e.target];
+      return path.some((n) => n === pickerHost);
+    };
+
+    const refreshBar = () => {
+      const n = sessionTargets.length;
+      if (n === 0) {
+        statusLabel.textContent = 'Klikej na cíle (0)';
+        hint.textContent = '· můžeš scrollovat';
+        doneBtn.textContent = 'Hotovo';
+      } else {
+        const word = S.pluralCz(n, 'cíl', 'cíle', 'cílů');
+        statusLabel.textContent = `Přidáno: ${n} ${word}`;
+        hint.textContent = '· klikej dál';
+        doneBtn.textContent = `Hotovo (${n})`;
+      }
+      undoBtn.disabled = n === 0;
+    };
+
+    const createPin = (el, indexNum) => {
+      const pin = document.createElement('div');
+      pin.setAttribute('data-ac-overlay', '1');
+      pin.textContent = String(indexNum);
+      pin.style.cssText = [
+        'position:fixed',
+        'min-width:20px',
+        'height:20px',
+        'padding:0 5px',
+        'border-radius:999px',
+        'background:linear-gradient(135deg,#10b981,#06b6d4)',
+        'color:#041f16',
+        'font:800 11px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif',
+        'text-align:center',
+        'pointer-events:none',
+        'z-index:2147483645',
+        'box-shadow:0 3px 12px rgba(0,0,0,0.45),0 0 0 2px #07090e',
+        'transform:translate(-50%,-50%)',
+      ].join(';');
+      document.documentElement.appendChild(pin);
+      positionPin(pin, el, 0);
+      return pin;
+    };
+
+    const positionPin = (pin, el, stackOffset) => {
+      if (!el || !el.isConnected) {
+        pin.style.display = 'none';
+        return;
+      }
+      const r = el.getBoundingClientRect();
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      const vw = window.innerWidth || document.documentElement.clientWidth;
+      if (r.width <= 0 || r.height <= 0 || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) {
+        pin.style.display = 'none';
+        return;
+      }
+      pin.style.display = 'block';
+      pin.style.left = Math.min(vw - 12, Math.max(12, r.right - stackOffset * 16)) + 'px';
+      pin.style.top = Math.min(vh - 12, Math.max(12, r.top)) + 'px';
+    };
+
+    const repositionAllPins = () => {
+      pinRaf = 0;
+      const counts = new Map();
+      for (const item of sessionTargets) {
+        const seen = counts.get(item.el) || 0;
+        positionPin(item.pin, item.el, seen);
+        counts.set(item.el, seen + 1);
+      }
+    };
+
+    const onScrollOrResize = () => {
+      if (!pinRaf) pinRaf = requestAnimationFrame(repositionAllPins);
+      if (pendingEvent && !moveRaf) moveRaf = requestAnimationFrame(updateHover);
+    };
 
     const getRealTarget = (e) => {
       const path = e.composedPath ? e.composedPath() : [e.target];
@@ -1198,21 +1518,29 @@
     };
 
     const blockEvent = (e) => {
+      if (isFromPickerBar(e)) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.stopImmediatePropagation) e.stopImmediatePropagation();
     };
 
-    let moveRaf = 0;
-    let pendingEvent = null;
-
     const updateHover = () => {
       moveRaf = 0;
       if (!pickerActive || !pendingEvent) return;
+      if (isFromPickerBar(pendingEvent)) {
+        hoverBox.style.display = 'none';
+        tip.style.display = 'none';
+        return;
+      }
       const target = getRealTarget(pendingEvent);
-      if (!target || target === document.documentElement || target === document.body) return;
+      if (!target || target === document.documentElement || target === document.body) {
+        hoverBox.style.display = 'none';
+        tip.style.display = 'none';
+        return;
+      }
       try {
         const r = target.getBoundingClientRect();
+        hoverBox.style.display = 'block';
         hoverBox.style.left = r.left + 'px';
         hoverBox.style.top = r.top + 'px';
         hoverBox.style.width = r.width + 'px';
@@ -1222,8 +1550,9 @@
         const text = getElementText(target).slice(0, 22);
         const nameHint = text ? `„${text}“` : `<${target.tagName.toLowerCase()}>`;
         const shadowTag = preview.inShadow ? ' · Shadow' : '';
-        tip.textContent = `${nameHint} · ${preview.stability}% stabilita${shadowTag}`;
-        const tipTop = r.top > 32 ? r.top - 28 : r.bottom + 8;
+        tip.style.display = 'block';
+        tip.textContent = `+ ${nameHint} · ${preview.stability}%${shadowTag}`;
+        const tipTop = r.top > 40 ? r.top - 36 : r.bottom + 10;
         tip.style.left = Math.max(8, Math.min(window.innerWidth - 230, r.left)) + 'px';
         tip.style.top = Math.max(8, Math.min(window.innerHeight - 30, tipTop)) + 'px';
       } catch (_) {}
@@ -1236,41 +1565,70 @@
       }
     };
 
-    const onClick = async (e) => {
+    const onClick = (e) => {
+      if (isFromPickerBar(e)) return;
       blockEvent(e);
       const target = getRealTarget(e);
-      cleanup();
-      if (!target) {
-        showToast('Nepodařilo se určit cílový prvek', '#ef4444');
+      if (!target || target === document.documentElement || target === document.body) {
+        showToast('Klikni přímo na tlačítko nebo prvek', '#f59e0b');
         return;
       }
 
       try {
+        const smartTarget = buildSmartTarget(target, 100);
+        const entryNum = sessionTargets.length + 1;
+        const pin = createPin(target, entryNum);
+        sessionTargets.push({ id: smartTarget.id, label: smartTarget.label, el: target, pin });
+        repositionAllPins();
+        refreshBar();
+        showRipple(e.clientX, e.clientY, '#10b981');
+        showToast(`+${entryNum} ${smartTarget.label} (${smartTarget.stability}%)`);
+
+        enqueueStorage(async () => {
+          const store = await chrome.storage.local.get(['acConfig']);
+          const cfg = S.migrateConfig(store.acConfig);
+          const { profile } = S.resolveActiveProfile(cfg, location.href);
+          smartTarget.intervalMs = profile.intervalMs || 100;
+          profile.targets.push(smartTarget);
+          await chrome.storage.local.set({ acConfig: cfg });
+        });
+      } catch (_) {
+        showToast('Chyba při přidávání cíle', '#ef4444');
+      }
+    };
+
+    const undoLast = () => {
+      if (!sessionTargets.length) return;
+      const last = sessionTargets.pop();
+      last.pin.remove();
+      repositionAllPins();
+      refreshBar();
+      showToast(`Odebrán: ${last.label}`, '#f59e0b');
+      enqueueStorage(async () => {
         const store = await chrome.storage.local.get(['acConfig']);
         const cfg = S.migrateConfig(store.acConfig);
         const { profile } = S.resolveActiveProfile(cfg, location.href);
-        const smartTarget = buildSmartTarget(target, profile.intervalMs || 100);
-        profile.targets.push(smartTarget);
+        profile.targets = profile.targets.filter((t) => t.id !== last.id);
         await chrome.storage.local.set({ acConfig: cfg });
-        showRipple(e.clientX, e.clientY, '#10b981');
-        showToast(`Přidán cíl: ${smartTarget.label} (${smartTarget.stability}%)`);
-      } catch (_) {
-        showToast('Chyba při ukládání cíle', '#ef4444');
-      }
+      });
     };
 
     const onKey = (e) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' || e.key === 'Enter') {
         e.preventDefault();
-        cleanup();
-        showToast('Výběr cíle zrušen', '#64748b');
+        cleanup(true);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        undoLast();
       }
     };
 
-    function cleanup() {
+    function cleanup(keepAdded = true) {
+      if (!pickerActive) return buildStatus();
       pickerActive = false;
       stopPickerFn = null;
       if (moveRaf) cancelAnimationFrame(moveRaf);
+      if (pinRaf) cancelAnimationFrame(pinRaf);
       window.removeEventListener('mousemove', onMove, true);
       window.removeEventListener('mousedown', blockEvent, true);
       window.removeEventListener('pointerdown', blockEvent, true);
@@ -1278,10 +1636,61 @@
       window.removeEventListener('pointerup', blockEvent, true);
       window.removeEventListener('click', onClick, true);
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+      window.removeEventListener('resize', onScrollOrResize);
       hoverBox.remove();
       tip.remove();
-      banner.remove();
+      pickerHost.remove();
+
+      const addedIds = sessionTargets.map((s) => s.id);
+      sessionTargets.forEach((s) => s.pin.remove());
+
+      if (!keepAdded && addedIds.length) {
+        const removeSet = new Set(addedIds);
+        enqueueStorage(async () => {
+          const store = await chrome.storage.local.get(['acConfig']);
+          const cfg = S.migrateConfig(store.acConfig);
+          const { profile } = S.resolveActiveProfile(cfg, location.href);
+          profile.targets = profile.targets.filter((t) => !removeSet.has(t.id));
+          await chrome.storage.local.set({ acConfig: cfg });
+        });
+        showToast('Výběr cílů zrušen', '#64748b');
+      } else if (addedIds.length) {
+        const word = S.pluralCz(addedIds.length, 'cíl', 'cíle', 'cílů');
+        showToast(`Hotovo · uloženo ${addedIds.length} ${word}`, '#10b981');
+      } else {
+        showToast('Výběr cílů ukončen', '#64748b');
+      }
+
+      notifyState('idle');
+      return buildStatus();
     }
+
+    const stopBubble = (e) => e.stopPropagation();
+    [undoBtn, doneBtn, cancelBtn].forEach((b) => {
+      b.addEventListener('pointerdown', stopBubble);
+      b.addEventListener('mousedown', stopBubble);
+      b.addEventListener('pointerup', stopBubble);
+      b.addEventListener('mouseup', stopBubble);
+    });
+
+    undoBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      undoLast();
+    });
+
+    doneBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      cleanup(true);
+    });
+
+    cancelBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      cleanup(false);
+    });
 
     stopPickerFn = cleanup;
     window.addEventListener('mousemove', onMove, true);
@@ -1291,13 +1700,17 @@
     window.addEventListener('pointerup', blockEvent, true);
     window.addEventListener('click', onClick, true);
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('scroll', onScrollOrResize, true);
+    window.addEventListener('resize', onScrollOrResize);
+    notifyState('picking');
+    return buildStatus();
   }
 
-  // --- Macro Recorder (Shadow DOM isolated banner + navigation-safe persistence) ---
+  // --- Macro Recorder (Shadow DOM isolated banner + Undo + navigation-safe persistence) ---
   function startRecorder() {
     if (recording) return buildStatus();
     if (running) stopEngine();
-    if (pickerActive && stopPickerFn) stopPickerFn();
+    if (pickerActive && stopPickerFn) stopPickerFn(true);
 
     recording = true;
     const steps = [];
@@ -1315,8 +1728,8 @@
       .bar {
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 7px 10px 7px 14px;
+        gap: 9px;
+        padding: 7px 9px 7px 14px;
         border-radius: 999px;
         background: rgba(11, 15, 23, 0.94);
         backdrop-filter: blur(14px);
@@ -1328,50 +1741,61 @@
         user-select: none;
         white-space: nowrap;
       }
-      .btn-save {
-        border: none;
-        border-radius: 999px;
-        background: #10b981;
-        color: #042016;
-        font: 700 11px/1 system-ui, sans-serif;
-        padding: 6px 12px;
-        cursor: pointer;
-      }
-      .btn-save:hover { filter: brightness(1.08); }
-      .btn-cancel {
+      .btn {
         border: 1px solid rgba(255,255,255,0.18);
         border-radius: 999px;
         background: rgba(255,255,255,0.08);
-        color: #cbd5e1;
+        color: #e2e8f0;
         font: 600 11px/1 system-ui, sans-serif;
-        padding: 5px 9px;
+        padding: 6px 9px;
         cursor: pointer;
       }
-      .btn-cancel:hover { background: rgba(255,255,255,0.16); color: #fff; }
+      .btn:hover:not(:disabled) { background: rgba(255,255,255,0.16); color: #fff; }
+      .btn:disabled { opacity: 0.4; cursor: default; }
+      .btn-save {
+        border: none;
+        background: linear-gradient(135deg, #10b981, #059669);
+        color: #032016;
+        font-weight: 800;
+        padding: 6px 12px;
+      }
+      .btn-save:hover { filter: brightness(1.08); }
     `;
 
     const bar = document.createElement('div');
     bar.className = 'bar';
     const label = document.createElement('span');
     label.textContent = '● Klikej na stránce (0 kroků)';
+    const undoBtn = document.createElement('button');
+    undoBtn.type = 'button';
+    undoBtn.className = 'btn';
+    undoBtn.textContent = '↶ Zpět';
+    undoBtn.disabled = true;
     const doneBtn = document.createElement('button');
     doneBtn.type = 'button';
-    doneBtn.className = 'btn-save';
+    doneBtn.className = 'btn btn-save';
     doneBtn.textContent = 'Uložit';
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
-    cancelBtn.className = 'btn-cancel';
+    cancelBtn.className = 'btn';
     cancelBtn.textContent = 'Zrušit';
-    bar.append(label, doneBtn, cancelBtn);
+    bar.append(label, undoBtn, doneBtn, cancelBtn);
     recShadow.append(recStyle, bar);
     document.documentElement.appendChild(recHost);
+
+    const refreshLabel = () => {
+      const word = S.pluralCz(steps.length, 'krok', 'kroky', 'kroků');
+      label.textContent = `● Klikej na stránce (${steps.length} ${word})`;
+      undoBtn.disabled = steps.length === 0;
+      doneBtn.textContent = steps.length ? `Uložit (${steps.length})` : 'Uložit';
+    };
 
     const onClickCapture = (e) => {
       const path = e.composedPath ? e.composedPath() : [e.target];
       if (path.some((n) => n === recHost || isOwnOverlay(n))) return;
       const rawTarget = path.find((n) => n && n.nodeType === 1);
       const target = promoteInteractiveTarget(rawTarget, Boolean(e.altKey));
-      if (!target) return;
+      if (!target || target === document.documentElement || target === document.body) return;
 
       try {
         const now = performance.now();
@@ -1384,8 +1808,7 @@
 
         const step = buildSmartTarget(target, 200);
         steps.push(step);
-        const word = steps.length === 1 ? 'krok' : steps.length < 5 ? 'kroky' : 'kroků';
-        label.textContent = `● Klikej na stránce (${steps.length} ${word})`;
+        refreshLabel();
         showRipple(e.clientX, e.clientY, '#ef4444');
       } catch (_) {}
     };
@@ -1425,7 +1848,8 @@
           const { profile } = S.resolveActiveProfile(cfg, location.href);
           profile.targets.push(...steps);
           await chrome.storage.local.set({ acConfig: cfg });
-          showToast(`Uloženo ${steps.length} kroků do seznamu`, '#10b981');
+          const word = S.pluralCz(steps.length, 'krok', 'kroky', 'kroků');
+          showToast(`Uloženo: ${steps.length} ${word}`, '#10b981');
         } catch (_) {
           showToast('Chyba při ukládání makra', '#ef4444');
         }
@@ -1437,16 +1861,30 @@
     }
 
     const stopBubble = (e) => e.stopPropagation();
-    doneBtn.addEventListener('pointerdown', stopBubble);
-    doneBtn.addEventListener('mousedown', stopBubble);
+    [undoBtn, doneBtn, cancelBtn].forEach((b) => {
+      b.addEventListener('pointerdown', stopBubble);
+      b.addEventListener('mousedown', stopBubble);
+      b.addEventListener('pointerup', stopBubble);
+      b.addEventListener('mouseup', stopBubble);
+    });
+
+    undoBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const removed = steps.pop();
+      if (removed) {
+        if (steps.length > 0) steps[steps.length - 1].useCustomInterval = false;
+        showToast(`Odebrán krok: ${removed.label}`, '#f59e0b');
+      }
+      refreshLabel();
+    });
+
     doneBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
       finish(true);
     });
 
-    cancelBtn.addEventListener('pointerdown', stopBubble);
-    cancelBtn.addEventListener('mousedown', stopBubble);
     cancelBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1505,6 +1943,7 @@
       running,
       paused,
       recording,
+      pickerActive,
       hudVisible,
       totalClicks,
       completedCycles,
@@ -1512,6 +1951,9 @@
       driftMs: getAvgDrift(),
       healTotal,
       activeStepIndex,
+      activeAction,
+      scrollAttempt,
+      scrollMax,
       elapsedSec: getElapsedSec(),
       sparkline: sparkline.slice(-26),
       pageUrl: location.href,
@@ -1527,8 +1969,30 @@
     }
 
     if (msg.type === 'AC_START_PICKER') {
-      startPicker();
-      sendResponse({ ok: true, pickerActive: true, pageUrl: location.href });
+      sendResponse(startPicker());
+      return true;
+    }
+
+    if (msg.type === 'AC_TOGGLE_PICKER') {
+      if (pickerActive && stopPickerFn) {
+        sendResponse(stopPickerFn(true));
+      } else {
+        sendResponse(startPicker());
+      }
+      return true;
+    }
+
+    if (msg.type === 'AC_TEST_SCROLL') {
+      const stepPx = S.clampNumber(msg.stepPx, 80, 2500, 450);
+      const dir = msg.direction === 'up' ? -1 : 1;
+      const result = performScrollStep(dir * stepPx);
+      if (result.moved) {
+        const label = dir > 0 ? `Posunuto dolů o ${stepPx} px` : `Posunuto nahoru o ${stepPx} px`;
+        showToast(label, '#06b6d4');
+      } else {
+        showToast(dir > 0 ? 'Jsi už na konci stránky' : 'Jsi už na začátku stránky', '#f59e0b');
+      }
+      sendResponse({ ok: true, ...result });
       return true;
     }
 
@@ -1585,7 +2049,7 @@
     paused = false;
     token += 1;
     stopSparkSampler();
-    if (stopPickerFn) try { stopPickerFn(); } catch (_) {}
+    if (stopPickerFn) try { stopPickerFn(true); } catch (_) {}
     if (stopRecordFn) try { stopRecordFn(false); } catch (_) {}
     if (hudHost) try { hudHost.remove(); } catch (_) {}
     document.querySelectorAll('[data-ac-overlay],[data-ac-toast]').forEach((n) => n.remove());

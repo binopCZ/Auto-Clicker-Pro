@@ -1,20 +1,26 @@
-/* Auto Clicker v3.1 — Popup & Side Panel Controller */
+/* Auto Clicker v3.2 — Popup & Side Panel Controller */
 const S = globalThis.ACShared;
 
 let cfg = S.createDefaultConfig();
+let lastSavedJson = '';
 let activeUrl = '';
 let cachedWindowId = null;
 let matchedByUrl = false;
+let confirmTimers = { targets: null, profile: null };
 let runtime = {
   running: false,
   paused: false,
   recording: false,
+  pickerActive: false,
   hudVisible: false,
   totalClicks: 0,
   cps: 0,
   driftMs: 0,
   healTotal: 0,
   activeStepIndex: -1,
+  activeAction: '',
+  scrollAttempt: 0,
+  scrollMax: 0,
   sparkline: [],
 };
 
@@ -31,6 +37,7 @@ function getProfile() {
 }
 
 async function save() {
+  lastSavedJson = JSON.stringify(cfg);
   await chrome.storage.local.set({ acConfig: cfg });
 }
 
@@ -58,13 +65,22 @@ function formatTabError(res, fallback) {
   return fallback || 'Akce se nezdařila.';
 }
 
+function resetTwoTapButton(btn, key, originalLabel) {
+  if (confirmTimers[key]) {
+    clearTimeout(confirmTimers[key]);
+    confirmTimers[key] = null;
+  }
+  btn.classList.remove('confirming');
+  btn.textContent = originalLabel;
+}
+
 // --- SVG Sparkline & Gaussian Bell Curve ---
 function renderSparkline() {
   const line = el('spark-line');
   const area = el('spark-area');
   const dot = el('spark-dot');
   const W = 320;
-  const H = 46;
+  const H = 44;
   const padX = 4;
   const padY = 6;
 
@@ -138,6 +154,19 @@ function renderBellCurve(jitterMs, jitterType) {
   area.setAttribute('d', `${d} L ${W - 2} ${H} L 2 ${H} Z`);
 }
 
+function formatScrollSummary(profile) {
+  const dirSymbol =
+    profile.scrollDirection === 'up' ? '↑' : profile.scrollDirection === 'both' ? '⇅' : '↓';
+  if (profile.defaultOnMissing === 'wait') {
+    return `Když chybí: počkat · auto-scroll ${profile.autoScrollToTarget ? 'zap' : 'vyp'}`;
+  }
+  if (profile.defaultOnMissing === 'skip') {
+    return `Když chybí: přeskočit · auto-scroll ${profile.autoScrollToTarget ? 'zap' : 'vyp'}`;
+  }
+  const triesWord = S.pluralCz(profile.scrollMaxAttempts, 'pokus', 'pokusy', 'pokusů');
+  return `Scroll: ${dirSymbol} ${profile.scrollStepPx} px · ${profile.scrollMaxAttempts} ${triesWord}`;
+}
+
 // --- Inline Rename (No window.prompt, which closes Chrome popups!) ---
 function startInlineRename(nameEl, target) {
   const input = document.createElement('input');
@@ -186,13 +215,15 @@ function renderTargets(profile) {
   badge.textContent = `${labelWord} · ${stability} %`;
   badge.classList.toggle('warn', stability < 70);
 
-  el('clear-targets-btn').hidden = targets.length < 2;
+  const clearBtn = el('clear-targets-btn');
+  clearBtn.hidden = targets.length < 2;
+  if (clearBtn.hidden) resetTwoTapButton(clearBtn, 'targets', 'Smazat vše');
 
   if (!targets.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     empty.textContent =
-      'Zatím nemáš vybrané žádné tlačítko. Klikni dole na „+ Vybrat ze stránky“ nebo stiskni Alt+Shift+P.';
+      'Zatím nemáš vybrané žádné tlačítko. Klikni dole na „+ Vybrat ze stránky“ — můžeš naklikat více cílů najednou!';
     list.appendChild(empty);
     return;
   }
@@ -237,7 +268,7 @@ function renderTargets(profile) {
       const fb = document.createElement('span');
       fb.className = 'fb-pill';
       const n = t.fallbacks.length;
-      fb.textContent = n === 1 ? '1 záloha' : n < 5 ? `${n} zálohy` : `${n} záloh`;
+      fb.textContent = `${n} ${S.pluralCz(n, 'záloha', 'zálohy', 'záloh')}`;
       fb.title = `Záložní způsoby nalezení: ${t.fallbacks.map((f) => f.kind).join(', ')}`;
       metaRow.appendChild(fb);
     }
@@ -248,17 +279,24 @@ function renderTargets(profile) {
     actions.className = 'target-actions';
 
     const msWrap = document.createElement('div');
-    msWrap.className = 'input-suffix mini';
+    msWrap.className = 'input-suffix mini' + (t.useCustomInterval ? ' custom' : '');
     const msInput = document.createElement('input');
     msInput.type = 'number';
     msInput.min = 20;
     msInput.max = 10000;
     msInput.value = t.useCustomInterval ? t.intervalMs : profile.intervalMs;
-    msInput.title = 'Prodleva po kliknutí na tento cíl (ms)';
+    msInput.title = t.useCustomInterval
+      ? 'Vlastní pauza po tomto kroku (vymaž pole pro návrat na hlavní pauzu)'
+      : 'Pauza po tomto kroku (dědí hlavní pauzu)';
     msInput.addEventListener('change', async () => {
-      const val = S.clampNumber(msInput.value, 20, 10000, profile.intervalMs);
-      t.intervalMs = val;
-      t.useCustomInterval = val !== profile.intervalMs;
+      if (msInput.value.trim() === '') {
+        t.useCustomInterval = false;
+        t.intervalMs = profile.intervalMs;
+      } else {
+        const val = S.clampNumber(msInput.value, 20, 10000, profile.intervalMs);
+        t.intervalMs = val;
+        t.useCustomInterval = val !== profile.intervalMs;
+      }
       await save();
       render();
     });
@@ -306,7 +344,7 @@ function renderTargets(profile) {
   });
 }
 
-// --- Workflow Timeline ---
+// --- Workflow Timeline & Scroll Config ---
 function renderWorkflow(profile) {
   el('wf-cond-toggle').checked = profile.mode === 'conditional';
   const cyclesSel = el('wf-cycles');
@@ -321,15 +359,32 @@ function renderWorkflow(profile) {
     cyclesSel.value = maxC;
   }
 
+  // Scroll card controls
+  el('wf-default-missing').value = profile.defaultOnMissing || 'scroll_retry';
+  el('scroll-dir').value = profile.scrollDirection || 'down';
+  if (document.activeElement !== el('scroll-step')) {
+    el('scroll-step').value = profile.scrollStepPx;
+  }
+  if (document.activeElement !== el('scroll-attempts')) {
+    el('scroll-attempts').value = profile.scrollMaxAttempts;
+  }
+  if (document.activeElement !== el('scroll-delay')) {
+    el('scroll-delay').value = profile.scrollDelayMs;
+  }
+  el('auto-scroll-toggle').checked = Boolean(profile.autoScrollToTarget);
+
+  const targets = profile.targets || [];
+  const hasOverride = targets.some((t) => t.onMissing && t.onMissing !== 'default');
+  el('unify-steps-btn').hidden = !hasOverride;
+
   const list = el('workflow-list');
   list.innerHTML = '';
 
-  const targets = profile.targets || [];
   if (!targets.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     empty.textContent =
-      'Zatím tu nejsou žádné kroky. Nahraj klikání tlačítkem „● Nahrát kroky“ nebo přidej cíl ze stránky.';
+      'Zatím tu nejsou žádné kroky. Nahraj klikání tlačítkem „● Nahrát kroky“ nebo naklikej cíle tlačítkem „+ Přidat kroky“.';
     list.appendChild(empty);
     return;
   }
@@ -434,15 +489,22 @@ function renderWorkflow(profile) {
     const l2 = document.createElement('span');
     l2.textContent = 'Když tam není';
     const missSel = document.createElement('select');
+    const defLabel =
+      profile.defaultOnMissing === 'scroll_retry'
+        ? 'Podle profilu (Scroll)'
+        : profile.defaultOnMissing === 'wait'
+        ? 'Podle profilu (Čekat)'
+        : 'Podle profilu (Přeskočit)';
     [
-      ['skip', 'Přeskočit krok'],
+      ['default', defLabel],
       ['scroll_retry', 'Posunout stránku'],
       ['wait', 'Chvíli počkat'],
+      ['skip', 'Přeskočit krok'],
     ].forEach(([val, lbl]) => {
       const opt = document.createElement('option');
       opt.value = val;
       opt.textContent = lbl;
-      if (t.onMissing === val) opt.selected = true;
+      if ((t.onMissing || 'default') === val) opt.selected = true;
       missSel.appendChild(opt);
     });
     missSel.addEventListener('change', async () => {
@@ -469,6 +531,28 @@ function renderWorkflow(profile) {
       card.appendChild(matchInput);
     }
 
+    const effMissing =
+      !t.onMissing || t.onMissing === 'default' ? profile.defaultOnMissing : t.onMissing;
+    if (t.condition === 'wait_visible' || effMissing === 'wait') {
+      const waitRow = document.createElement('div');
+      waitRow.className = 'wf-wait-row';
+      const wLbl = document.createElement('span');
+      wLbl.textContent = 'Max čekání na prvek (ms)';
+      const wInp = document.createElement('input');
+      wInp.type = 'number';
+      wInp.min = 200;
+      wInp.max = 15000;
+      wInp.step = 100;
+      wInp.value = t.waitTimeoutMs || 2500;
+      wInp.addEventListener('change', async () => {
+        t.waitTimeoutMs = S.clampNumber(wInp.value, 200, 15000, 2500);
+        wInp.value = t.waitTimeoutMs;
+        await save();
+      });
+      waitRow.append(wLbl, wInp);
+      card.appendChild(waitRow);
+    }
+
     step.append(rail, card);
     list.appendChild(step);
   });
@@ -486,8 +570,12 @@ function renderProfiles(profile) {
     sel.appendChild(opt);
   });
 
-  el('profile-name').value = profile.name;
-  el('profile-url').value = profile.urlPattern || '';
+  if (document.activeElement !== el('profile-name')) {
+    el('profile-name').value = profile.name;
+  }
+  if (document.activeElement !== el('profile-url')) {
+    el('profile-url').value = profile.urlPattern || '';
+  }
   el('auto-match-toggle').checked = Boolean(cfg.autoMatchUrl);
 
   const chip = el('profile-chip');
@@ -510,19 +598,30 @@ function renderStatusOnly() {
   const pauseBtn = el('pause-btn');
   const recBtn = el('record-btn');
 
-  pill.classList.remove('running', 'paused', 'recording');
+  pill.classList.remove('running', 'paused', 'recording', 'picking');
   logo.classList.toggle('running', runtime.running && !runtime.paused);
   recBtn.classList.toggle('recording', runtime.recording);
 
   if (runtime.recording) {
     pill.classList.add('recording');
     txt.textContent = 'Nahrávám';
+  } else if (runtime.pickerActive) {
+    pill.classList.add('picking');
+    txt.textContent = 'Vybírám cíle';
   } else if (runtime.running && runtime.paused) {
     pill.classList.add('paused');
     txt.textContent = 'Pozastaveno';
   } else if (runtime.running) {
     pill.classList.add('running');
-    txt.textContent = 'Klikám';
+    if (runtime.activeAction === 'scrolling') {
+      txt.textContent = runtime.scrollMax
+        ? `Scroll ${runtime.scrollAttempt}/${runtime.scrollMax}`
+        : 'Scrolluji…';
+    } else if (runtime.activeAction === 'waiting') {
+      txt.textContent = 'Čekám na cíl';
+    } else {
+      txt.textContent = 'Klikám';
+    }
   } else {
     txt.textContent = 'Připraveno';
   }
@@ -555,13 +654,19 @@ function render() {
   const profile = resolved.profile;
   matchedByUrl = resolved.matchedByUrl;
 
-  el('interval-input').value = profile.intervalMs;
+  if (document.activeElement !== el('interval-input')) {
+    el('interval-input').value = profile.intervalMs;
+  }
   el('jitter-range').value = profile.jitterMs;
   el('jitter-readout').textContent = `±${profile.jitterMs} ms`;
   el('btn-type').value = profile.button;
   el('jitter-type').value = profile.jitterType;
-  el('max-clicks').value = profile.maxClicks;
-  el('max-duration').value = profile.maxDurationSec;
+  if (document.activeElement !== el('max-clicks')) {
+    el('max-clicks').value = profile.maxClicks;
+  }
+  if (document.activeElement !== el('max-duration')) {
+    el('max-duration').value = profile.maxDurationSec;
+  }
   el('offset-toggle').checked = Boolean(profile.humanOffset);
   el('hud-pref-toggle').checked = Boolean(profile.showHud);
   el('ripple-toggle').checked = Boolean(profile.showRipple);
@@ -582,7 +687,7 @@ function render() {
         ? `Cíle jsou vypnuté (${allTargets.length})`
         : enabledTargets.length === 1
         ? `Cíl: ${names}`
-        : `${enabledTargets.length} aktivní cíle (${names}${extra})`;
+        : `${enabledTargets.length} ${S.pluralCz(enabledTargets.length, 'aktivní cíl', 'aktivní cíle', 'aktivních cílů')} (${names}${extra})`;
     el('targets-summary-text').textContent = countText;
   }
 
@@ -594,10 +699,16 @@ function render() {
     b.classList.toggle('active', b.dataset.mode === profile.mode);
   });
 
+  const smartStrip = el('smart-strip');
+  smartStrip.hidden = profile.mode !== 'conditional';
+  if (profile.mode === 'conditional') {
+    el('smart-strip-text').textContent = formatScrollSummary(profile);
+  }
+
   const hints = {
     sequential: 'Kliká cíle jeden po druhém (1 → 2 → 3).',
     parallel: 'Kliká každý cíl samostatně podle jeho času.',
-    conditional: 'Kontroluje podmínky: umí počkat nebo posunout stránku.',
+    conditional: 'Umí počkat na prvek, hlídat text a posouvat stránku.',
   };
   el('mode-explain').textContent = hints[profile.mode] || hints.sequential;
 
@@ -623,6 +734,7 @@ document.querySelectorAll('.tab').forEach((tab) => {
 });
 
 el('profile-chip').addEventListener('click', () => switchTab('settings'));
+el('smart-config-btn').addEventListener('click', () => switchTab('workflow'));
 
 // --- Actions ---
 function triggerPick() {
@@ -635,6 +747,8 @@ function triggerPick() {
         showError(formatTabError(res, 'Na této stránce nelze vybírat prvky.'));
         return;
       }
+      runtime = { ...runtime, ...res };
+      renderStatusOnly();
       if (!isSidePanel) window.close();
     }
   );
@@ -684,9 +798,23 @@ el('sidepanel-btn').addEventListener('click', () => {
   });
 });
 
+// Delay input: avoid clobbering while typing; clamp cleanly on change/blur
 el('interval-input').addEventListener('input', async (e) => {
+  const n = Number(e.target.value);
+  if (Number.isFinite(n) && n >= 20 && n <= 10000) {
+    getProfile().intervalMs = Math.round(n);
+    await save();
+    document.querySelectorAll('.presets button').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.ms) === getProfile().intervalMs);
+    });
+    renderStatusOnly();
+  }
+});
+
+el('interval-input').addEventListener('change', async (e) => {
   const p = getProfile();
   p.intervalMs = S.clampNumber(e.target.value, 20, 10000, 100);
+  e.target.value = p.intervalMs;
   await save();
   render();
 });
@@ -702,7 +830,8 @@ document.querySelectorAll('.presets button').forEach((btn) => {
 el('jitter-range').addEventListener('input', async (e) => {
   getProfile().jitterMs = Number(e.target.value) || 0;
   await save();
-  render();
+  el('jitter-readout').textContent = `±${getProfile().jitterMs} ms`;
+  renderBellCurve(getProfile().jitterMs, getProfile().jitterType);
 });
 
 document.querySelectorAll('.segmented-3 button').forEach((btn) => {
@@ -736,7 +865,18 @@ el('quick-edit-btn').addEventListener('click', () => switchTab('targets'));
 
 // Targets tab
 el('picker-btn').addEventListener('click', triggerPick);
+
 el('clear-targets-btn').addEventListener('click', async () => {
+  const btn = el('clear-targets-btn');
+  if (!btn.classList.contains('confirming')) {
+    btn.classList.add('confirming');
+    btn.textContent = 'Opravdu?';
+    confirmTimers.targets = setTimeout(() => {
+      resetTwoTapButton(btn, 'targets', 'Smazat vše');
+    }, 3000);
+    return;
+  }
+  resetTwoTapButton(btn, 'targets', 'Smazat vše');
   getProfile().targets = [];
   await save();
   render();
@@ -765,6 +905,7 @@ el('manual-save').addEventListener('click', async () => {
     selector,
     intervalMs: p.intervalMs,
     fallbacks: [],
+    onMissing: 'default',
     enabled: true,
   });
   p.targets.push(t);
@@ -775,7 +916,7 @@ el('manual-save').addEventListener('click', async () => {
   render();
 });
 
-// Workflow tab
+// Workflow & Scroll controls
 el('wf-cond-toggle').addEventListener('change', async (e) => {
   getProfile().mode = e.target.checked ? 'conditional' : 'sequential';
   await save();
@@ -788,13 +929,87 @@ el('wf-cycles').addEventListener('change', async (e) => {
   render();
 });
 
+el('wf-default-missing').addEventListener('change', async (e) => {
+  const p = getProfile();
+  p.defaultOnMissing = e.target.value;
+  p.mode = 'conditional';
+  await save();
+  render();
+});
+
+el('scroll-dir').addEventListener('change', async (e) => {
+  const p = getProfile();
+  p.scrollDirection = e.target.value;
+  await save();
+  render();
+});
+
+el('scroll-step').addEventListener('change', async (e) => {
+  const p = getProfile();
+  p.scrollStepPx = S.clampNumber(e.target.value, 80, 2500, 450);
+  e.target.value = p.scrollStepPx;
+  await save();
+  render();
+});
+
+el('scroll-attempts').addEventListener('change', async (e) => {
+  const p = getProfile();
+  p.scrollMaxAttempts = S.clampNumber(e.target.value, 1, 20, 5);
+  e.target.value = p.scrollMaxAttempts;
+  await save();
+  render();
+});
+
+el('scroll-delay').addEventListener('change', async (e) => {
+  const p = getProfile();
+  p.scrollDelayMs = S.clampNumber(e.target.value, 100, 3000, 400);
+  e.target.value = p.scrollDelayMs;
+  await save();
+  render();
+});
+
+el('auto-scroll-toggle').addEventListener('change', async (e) => {
+  getProfile().autoScrollToTarget = e.target.checked;
+  await save();
+  render();
+});
+
+el('unify-steps-btn').addEventListener('click', async () => {
+  const p = getProfile();
+  p.targets.forEach((t) => {
+    t.onMissing = 'default';
+  });
+  await save();
+  render();
+});
+
+el('test-scroll-btn').addEventListener('click', () => {
+  showError('');
+  const p = getProfile();
+  chrome.runtime.sendMessage(
+    {
+      type: 'AC_TO_TAB',
+      payload: {
+        type: 'AC_TEST_SCROLL',
+        direction: p.scrollDirection === 'up' ? 'up' : 'down',
+        stepPx: p.scrollStepPx,
+      },
+    },
+    (res) => {
+      void chrome.runtime.lastError;
+      if (!res || !res.ok) {
+        showError(formatTabError(res, 'Na této stránce nelze testovat posouvání.'));
+      }
+    }
+  );
+});
+
 el('wf-record-btn').addEventListener('click', triggerRecord);
 el('wf-pick-btn').addEventListener('click', triggerPick);
 
 // Profiles & Settings
 el('profile-select').addEventListener('change', async (e) => {
   cfg.activeProfileId = e.target.value;
-  // Only pause auto-match if a different URL profile was actively matching this page
   const matched = cfg.profiles.find(
     (p) => p.urlPattern && S.matchUrlPattern(activeUrl, p.urlPattern)
   );
@@ -807,14 +1022,18 @@ el('profile-select').addEventListener('change', async (e) => {
 
 el('profile-name').addEventListener('input', async (e) => {
   getProfile().name = e.target.value.slice(0, 32) || 'Profil';
+  el('profile-chip-name').textContent = getProfile().name;
   await save();
-  renderProfiles(getProfile());
 });
+
+el('profile-name').addEventListener('change', () => renderProfiles(getProfile()));
 
 el('profile-url').addEventListener('input', async (e) => {
   getProfile().urlPattern = e.target.value.trim();
   await save();
 });
+
+el('profile-url').addEventListener('change', () => renderProfiles(getProfile()));
 
 el('auto-match-toggle').addEventListener('change', async (e) => {
   cfg.autoMatchUrl = e.target.checked;
@@ -854,6 +1073,16 @@ el('prof-dup-btn').addEventListener('click', async () => {
 
 el('prof-del-btn').addEventListener('click', async () => {
   if (cfg.profiles.length <= 1) return;
+  const btn = el('prof-del-btn');
+  if (!btn.classList.contains('confirming')) {
+    btn.classList.add('confirming');
+    btn.textContent = 'Opravdu?';
+    confirmTimers.profile = setTimeout(() => {
+      resetTwoTapButton(btn, 'profile', 'Smazat');
+    }, 3000);
+    return;
+  }
+  resetTwoTapButton(btn, 'profile', 'Smazat');
   const cur = getProfile();
   cfg.profiles = cfg.profiles.filter((p) => p.id !== cur.id);
   cfg.activeProfileId = cfg.profiles[0].id;
@@ -872,13 +1101,17 @@ el('jitter-type').addEventListener('change', async (e) => {
   render();
 });
 
-el('max-clicks').addEventListener('input', async (e) => {
-  getProfile().maxClicks = S.clampNumber(e.target.value, 0, 1000000, 0);
+el('max-clicks').addEventListener('change', async (e) => {
+  const p = getProfile();
+  p.maxClicks = S.clampNumber(e.target.value, 0, 1000000, 0);
+  e.target.value = p.maxClicks;
   await save();
 });
 
-el('max-duration').addEventListener('input', async (e) => {
-  getProfile().maxDurationSec = S.clampNumber(e.target.value, 0, 86400, 0);
+el('max-duration').addEventListener('change', async (e) => {
+  const p = getProfile();
+  p.maxDurationSec = S.clampNumber(e.target.value, 0, 86400, 0);
+  e.target.value = p.maxDurationSec;
   await save();
 });
 
@@ -966,7 +1199,7 @@ el('pause-btn').addEventListener('click', () => {
 
 el('record-btn').addEventListener('click', triggerRecord);
 
-// Live polling & storage sync
+// Live polling & storage sync (ignores echo of our own saves so focus is never lost)
 function pollStatus() {
   chrome.runtime.sendMessage(
     { type: 'AC_TO_TAB', payload: { type: 'AC_STATUS' } },
@@ -993,7 +1226,10 @@ function pollStatus() {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.acConfig && changes.acConfig.newValue) {
+    const incomingJson = JSON.stringify(changes.acConfig.newValue);
+    if (incomingJson === lastSavedJson) return;
     cfg = S.migrateConfig(changes.acConfig.newValue);
+    lastSavedJson = JSON.stringify(cfg);
     render();
   }
 });
@@ -1001,6 +1237,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 async function init() {
   const store = await chrome.storage.local.get(['acConfig']);
   cfg = S.migrateConfig(store.acConfig);
+  lastSavedJson = JSON.stringify(cfg);
   render();
 
   if (chrome.windows && chrome.windows.getCurrent) {

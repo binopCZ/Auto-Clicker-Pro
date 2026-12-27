@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Auto Clicker v3.1</title>
+  <title>Auto Clicker v3.2</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -14,16 +14,12 @@
     <header class="header">
       <div class="brand">
         <div class="logo-wrap" id="logo-wrap">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <circle cx="12" cy="12" r="7" />
-            <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-            <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
-          </svg>
+          <img src="icons/icon128.png" width="38" height="38" alt="" class="brand-icon" />
         </div>
         <div class="brand-text">
           <div class="title-row">
             <h1>Auto Clicker</h1>
-            <span class="ver-badge">v3.1</span>
+            <span class="ver-badge">v3.2</span>
           </div>
           <div id="status-pill" class="status-pill">
             <span class="status-dot"></span>
@@ -64,7 +60,7 @@
       <!-- Live Telemetry + Sparkline -->
       <section class="card telemetry-card">
         <div class="spark-wrap">
-          <svg id="sparkline-svg" viewBox="0 0 320 50" preserveAspectRatio="none" aria-hidden="true">
+          <svg id="sparkline-svg" viewBox="0 0 320 44" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id="spark-fill" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stop-color="#10b981" stop-opacity="0.34" />
@@ -73,7 +69,7 @@
             </defs>
             <path id="spark-area" d="" fill="url(#spark-fill)" />
             <path id="spark-line" d="" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-            <circle id="spark-dot" cx="316" cy="44" r="3.2" fill="#34d399" />
+            <circle id="spark-dot" cx="316" cy="38" r="3.2" fill="#34d399" />
           </svg>
         </div>
 
@@ -99,13 +95,13 @@
       <section id="quickstart-card" class="card quickstart-card">
         <div class="qs-head">
           <span class="qs-badge">Krok 1</span>
-          <span class="qs-title">Vyber na stránce, kam klikat</span>
+          <span class="qs-title">Vyber na stránce jedno nebo více tlačítek</span>
         </div>
         <div class="btn-row-2">
-          <button id="qs-pick-btn" type="button" class="secondary-btn accent-outline">
-            + Vybrat tlačítko
+          <button id="qs-pick-btn" type="button" class="secondary-btn accent-outline" title="Klikni postupně na všechna tlačítka, která chceš přidat, a pak stiskni Hotovo">
+            + Vybrat cíle
           </button>
-          <button id="qs-record-btn" type="button" class="secondary-btn">
+          <button id="qs-record-btn" type="button" class="secondary-btn" title="Nahraje klikání i s pauzami přesně tak, jak klikáš">
             ● Nahrát kroky
           </button>
         </div>
@@ -117,7 +113,7 @@
           <span id="targets-summary-text" class="summary-text">Vybrán 1 cíl</span>
         </div>
         <div class="summary-actions">
-          <button id="quick-pick-btn" class="tiny-btn accent" type="button">+ Přidat</button>
+          <button id="quick-pick-btn" class="tiny-btn accent" type="button" title="Přidat další cíle přímo na stránce">+ Přidat</button>
           <button id="quick-edit-btn" class="tiny-btn" type="button">Upravit</button>
         </div>
       </section>
@@ -169,13 +165,19 @@
         </div>
       </section>
 
-      <!-- 3-way Mode Segmented Toggle + Plain Explanation -->
+      <!-- 3-way Mode Segmented Toggle + Smart Scroll Strip -->
       <div class="mode-block">
         <div class="segmented-3" role="radiogroup" aria-label="Způsob klikání">
           <button type="button" data-mode="sequential" class="active">Postupně</button>
           <button type="button" data-mode="parallel">Najednou</button>
           <button type="button" data-mode="conditional">Chytrý</button>
         </div>
+
+        <div id="smart-strip" class="smart-strip" hidden>
+          <span id="smart-strip-text" class="smart-strip-text">Scroll: ↓ 450 px · 5× pokusů</span>
+          <button id="smart-config-btn" type="button" class="tiny-btn cyan">Nastavit →</button>
+        </div>
+
         <div class="mini-status-bar">
           <span id="mode-explain" class="micro-pill">Kliká cíle jeden po druhém (1 → 2 → 3).</span>
           <button id="hud-toggle-btn" class="link-btn" type="button" title="Zobrazí nebo skryje plovoucí ovládání přímo na stránce">Mini-HUD</button>
@@ -196,7 +198,7 @@
       <div id="target-list" class="target-list"></div>
 
       <div class="btn-row-2">
-        <button id="picker-btn" type="button" class="secondary-btn accent-outline">
+        <button id="picker-btn" type="button" class="secondary-btn accent-outline" title="Vyber postupně kolik chceš tlačítek a klikni Hotovo">
           + Vybrat ze stránky
         </button>
         <button id="add-manual-btn" type="button" class="secondary-btn">
@@ -213,7 +215,7 @@
         </div>
       </div>
 
-      <div class="autoheal-bar">Chytré vyhledávání · funguje i při drobné změně stránky</div>
+      <div class="autoheal-bar">Můžeš naklikat více cílů najednou · ESC nebo Hotovo uloží</div>
     </main>
 
     <!-- TAB 3: Workflow -->
@@ -221,8 +223,8 @@
       <section class="card wf-banner">
         <label class="wf-switch-row">
           <div>
-            <div class="section-label">Chytré podmínky</div>
-            <div class="sub-hint">Umí počkat na prvek, hlídat text nebo posunout stránku</div>
+            <div class="section-label">Režim Chytrý (podmínky a scroll)</div>
+            <div class="sub-hint">Umí počkat na prvek, hlídat text nebo posouvat stránku</div>
           </div>
           <input id="wf-cond-toggle" type="checkbox" />
         </label>
@@ -239,11 +241,65 @@
         </div>
       </section>
 
+      <!-- Scroll Configuration Card -->
+      <section class="card scroll-card">
+        <div class="field-head">
+          <span class="section-label">Posouvání stránky (Scroll)</span>
+          <button id="test-scroll-btn" type="button" class="tiny-btn cyan" title="Hned zkusí posunout otevřenou stránku podle nastavení níže">
+            Zkusit scroll
+          </button>
+        </div>
+
+        <div class="two-col">
+          <div class="field">
+            <label for="wf-default-missing">Když cíl chybí</label>
+            <select id="wf-default-missing">
+              <option value="scroll_retry">Posouvat stránku</option>
+              <option value="wait">Chvíli počkat</option>
+              <option value="skip">Přeskočit krok</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="scroll-dir">Směr hledání</label>
+            <select id="scroll-dir">
+              <option value="down">Dolů ↓</option>
+              <option value="up">Nahoru ↑</option>
+              <option value="both">Oběma směry ⇅</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="three-col">
+          <div class="field">
+            <label for="scroll-step">Krok (px)</label>
+            <input id="scroll-step" type="number" min="80" max="2500" step="50" value="450" />
+          </div>
+          <div class="field">
+            <label for="scroll-attempts">Pokusů</label>
+            <input id="scroll-attempts" type="number" min="1" max="20" step="1" value="5" />
+          </div>
+          <div class="field">
+            <label for="scroll-delay">Čekat (ms)</label>
+            <input id="scroll-delay" type="number" min="100" max="3000" step="50" value="400" />
+          </div>
+        </div>
+
+        <div class="scroll-footer-row">
+          <label class="inline-check">
+            <input id="auto-scroll-toggle" type="checkbox" checked />
+            <span>Před klikem posunout na cíl</span>
+          </label>
+          <button id="unify-steps-btn" type="button" class="tiny-btn accent" hidden title="Přepne všechny kroky na výchozí chování nastavené výše">
+            Použít všem
+          </button>
+        </div>
+      </section>
+
       <div id="workflow-list" class="workflow-list"></div>
 
       <div class="btn-row-2">
         <button id="wf-record-btn" type="button" class="secondary-btn">● Nahrát kroky</button>
-        <button id="wf-pick-btn" type="button" class="secondary-btn accent-outline">+ Přidat krok</button>
+        <button id="wf-pick-btn" type="button" class="secondary-btn accent-outline">+ Přidat kroky</button>
       </div>
     </main>
 
@@ -272,7 +328,7 @@
 
         <div class="two-col">
           <div class="field">
-            <label for="max-clicks">Stop po počtu kliků (0 = stále)</label>
+            <label for="max-clicks">Stop po klikách (0 = stále)</label>
             <input id="max-clicks" type="number" min="0" max="1000000" value="0" />
           </div>
           <div class="field">
@@ -333,7 +389,7 @@
 
       <div class="shortcuts-grid">
         <span>Spustit / Zastavit</span><kbd>Alt+Shift+S</kbd>
-        <span>Vybrat tlačítko na stránce</span><kbd>Alt+Shift+P</kbd>
+        <span>Výběr více cílů (start/konec)</span><kbd>Alt+Shift+P</kbd>
         <span>Pozastavit / Pokračovat</span><kbd>Alt+Shift+X</kbd>
         <span>Plovoucí Mini-HUD</span><kbd>Alt+Shift+H</kbd>
       </div>

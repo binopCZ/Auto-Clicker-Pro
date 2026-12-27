@@ -1,9 +1,16 @@
-/* Auto Clicker v3.1 — Shared Config, Migration & Helpers */
+/* Auto Clicker v3.2 — Shared Config, Migration & Helpers */
 (() => {
   function clampNumber(val, min, max, fallback) {
     const n = Number(val);
     if (!Number.isFinite(n)) return fallback;
     return Math.max(min, Math.min(max, Math.round(n)));
+  }
+
+  function pluralCz(n, one, few, many) {
+    const abs = Math.abs(Math.round(Number(n) || 0));
+    if (abs === 1) return one;
+    if (abs >= 2 && abs <= 4) return few;
+    return many;
   }
 
   function normalizeTarget(t, idx = 0) {
@@ -26,13 +33,14 @@
         ? t.condition
         : 'visible',
       matchText: String(t.matchText || '').slice(0, 80),
-      onMissing: ['skip', 'scroll_retry', 'wait'].includes(t.onMissing)
+      onMissing: ['default', 'skip', 'scroll_retry', 'wait'].includes(t.onMissing)
         ? t.onMissing
-        : 'skip',
+        : 'default',
       waitTimeoutMs: clampNumber(t.waitTimeoutMs, 200, 15000, 2500),
-      stability: Number.isFinite(Number(t.stability)) && Number(t.stability) > 0
-        ? clampNumber(t.stability, 10, 100, 75)
-        : 0,
+      stability:
+        Number.isFinite(Number(t.stability)) && Number(t.stability) > 0
+          ? clampNumber(t.stability, 10, 100, 75)
+          : 0,
       healCount: clampNumber(t.healCount, 0, 100000, 0),
     };
 
@@ -46,6 +54,14 @@
     const mode = ['sequential', 'parallel', 'conditional'].includes(overrides.mode)
       ? overrides.mode
       : 'sequential';
+
+    const scrollDirection = ['down', 'up', 'both'].includes(overrides.scrollDirection)
+      ? overrides.scrollDirection
+      : 'down';
+
+    const defaultOnMissing = ['scroll_retry', 'wait', 'skip'].includes(overrides.defaultOnMissing)
+      ? overrides.defaultOnMissing
+      : 'scroll_retry';
 
     return {
       id: overrides.id || 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -65,6 +81,14 @@
       showRipple: overrides.showRipple !== undefined ? Boolean(overrides.showRipple) : true,
       showHud: overrides.showHud !== undefined ? Boolean(overrides.showHud) : true,
       soundEnabled: Boolean(overrides.soundEnabled),
+      // Smart mode & Scroll configuration
+      defaultOnMissing,
+      autoScrollToTarget:
+        overrides.autoScrollToTarget !== undefined ? Boolean(overrides.autoScrollToTarget) : true,
+      scrollDirection,
+      scrollStepPx: clampNumber(overrides.scrollStepPx, 80, 2500, 450),
+      scrollMaxAttempts: clampNumber(overrides.scrollMaxAttempts, 1, 20, 5),
+      scrollDelayMs: clampNumber(overrides.scrollDelayMs, 100, 3000, 400),
       targets: Array.isArray(overrides.targets) ? overrides.targets.map(normalizeTarget) : [],
     };
   }
@@ -78,6 +102,7 @@
 
     if (/data-testid|data-test|data-cy|data-qa/.test(sel) || kinds.has('testid')) score += 32;
     else if (/(^|[\s>])#[a-zA-Z][\w-]*/.test(sel) || kinds.has('id')) score += 26;
+    else if (/\[name=/.test(sel) || kinds.has('attr')) score += 18;
 
     if (/aria-label|role=/.test(sel) || kinds.has('aria')) score += 16;
     if (kinds.has('text')) score += 10;
@@ -221,6 +246,7 @@
     createProfile,
     normalizeTarget,
     clampNumber,
+    pluralCz,
     computeStabilityScore,
     getOverallStability,
     createDefaultConfig,

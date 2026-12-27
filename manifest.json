@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Auto Clicker",
-  "version": "3.1.0",
-  "description": "Jednoduchý a 100% lokální auto-clicker pro Chrome: chytré výběry tlačítek, záznam kroků, přirozený rytmus, plovoucí Mini-HUD a profily pro weby.",
+  "version": "3.2.0",
+  "description": "Jednoduchý a 100% lokální auto-clicker pro Chrome: průběžný výběr více cílů, záznam kroků, chytré posouvání stránky (scroll), Mini-HUD a profily.",
   "permissions": [
     "activeTab",
     "storage",
@@ -23,7 +23,7 @@
       "suggested_key": {
         "default": "Alt+Shift+P"
       },
-      "description": "Vybrat nový cíl na stránce"
+      "description": "Spustit / ukončit výběr cílů na stránce"
     },
     "toggle-pause": {
       "suggested_key": {
@@ -45,7 +45,7 @@
     "default_path": "popup.html?view=sidepanel"
   },
   "action": {
-    "default_title": "Auto Clicker v3.1",
+    "default_title": "Auto Clicker v3.2",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
