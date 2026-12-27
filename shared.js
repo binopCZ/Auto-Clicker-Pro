@@ -1,4 +1,4 @@
-/* Auto Clicker v4.0 — Shared Config, Migration & Helpers */
+/* Auto Clicker v4.0.2 — Shared Config, Migration & Helpers */
 (() => {
   function clampNumber(val, min, max, fallback) {
     const n = Number(val);
@@ -26,8 +26,9 @@
       selector: String(t.selector || '').trim(),
       fallbacks,
       inShadow: Boolean(t.inShadow || String(t.selector || '').includes('>>>')),
-      intervalMs: clampNumber(t.intervalMs, 20, 10000, 100),
+      intervalMs: clampNumber(t.intervalMs, 10, 10000, 50),
       useCustomInterval: Boolean(t.useCustomInterval),
+      fixedInterval: Boolean(t.fixedInterval),
       button: ['default', 'left', 'double', 'right', 'middle'].includes(t.button)
         ? t.button
         : 'default',
@@ -53,8 +54,8 @@
       name: String(overrides.name || 'Default').trim().slice(0, 32) || 'Default',
       urlPattern: String(overrides.urlPattern || '').trim(),
       mode,
-      intervalMs: clampNumber(overrides.intervalMs, 20, 10000, 100),
-      jitterMs: clampNumber(overrides.jitterMs, 0, 500, 15),
+      intervalMs: clampNumber(overrides.intervalMs, 10, 10000, 50),
+      jitterMs: clampNumber(overrides.jitterMs, 0, 500, 0),
       jitterType: overrides.jitterType === 'uniform' ? 'uniform' : 'gaussian',
       humanOffset: overrides.humanOffset !== undefined ? Boolean(overrides.humanOffset) : true,
       button: ['left', 'double', 'right', 'middle'].includes(overrides.button)
@@ -219,13 +220,13 @@
   }
 
   function sampleDelay(baseMs, jitterMs, jitterType = 'gaussian') {
-    const safe = Math.max(20, Number(baseMs) || 100);
+    const safe = Math.max(10, Number(baseMs) || 50);
     const j = Math.max(0, Number(jitterMs) || 0);
     if (j <= 0) return safe;
 
     if (jitterType === 'uniform') {
       const offset = (Math.random() * 2 - 1) * j;
-      return Math.max(20, safe + offset);
+      return Math.max(10, safe + offset);
     }
 
     let u1 = 0;
@@ -234,7 +235,7 @@
     while (u2 === 0) u2 = Math.random();
     const z = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
     const clampedZ = Math.max(-3, Math.min(3, z)) / 3;
-    return Math.max(20, safe + clampedZ * j);
+    return Math.max(10, safe + clampedZ * j);
   }
 
   function formatNumber(n) {
