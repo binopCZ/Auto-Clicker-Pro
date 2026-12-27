@@ -1126,7 +1126,7 @@
             }
 
             const baseMs = target.useCustomInterval ? target.intervalMs : profile.intervalMs;
-            const delay = S.sampleDelay(baseMs, profile.jitterMs, profile.jitterType);
+            const delay = S.sampleDelay(baseMs, target.fixedInterval ? 0 : profile.jitterMs, profile.jitterType);
             nextTime = Math.max(performance.now() + 10, nextTime + delay);
             const ok = await sleepUntil(nextTime, curToken);
             if (!ok) break;
