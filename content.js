@@ -579,7 +579,7 @@
 
     const x = Math.round(rect.left + rect.width / 2 + offsetX);
     const y = Math.round(rect.top + rect.height / 2 + offsetY);
-    const btnCode = effectiveButton === 'right' ? 2 : effectiveButton === 'middle' ? 1 : 0;
+    const { button: btnCode, buttons: pressedButtons } = S.mouseButtonState(effectiveButton);
 
     const common = {
       bubbles: true,
@@ -589,14 +589,25 @@
       clientX: x,
       clientY: y,
       button: btnCode,
+      buttons: 0,
     };
 
     const dispatchPress = (detail = 1) => {
-      const eventInit = { ...common, detail };
-      el.dispatchEvent(new PointerEvent('pointerdown', eventInit));
-      el.dispatchEvent(new MouseEvent('mousedown', eventInit));
-      el.dispatchEvent(new PointerEvent('pointerup', eventInit));
-      el.dispatchEvent(new MouseEvent('mouseup', eventInit));
+      const pointerBase = {
+        ...common,
+        detail,
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+      };
+      const downInit = { ...pointerBase, buttons: pressedButtons, pressure: 0.5 };
+      const upInit = { ...pointerBase, buttons: 0, pressure: 0 };
+
+      // Match the pressed-button state exposed by real mouse events.
+      el.dispatchEvent(new PointerEvent('pointerdown', downInit));
+      el.dispatchEvent(new MouseEvent('mousedown', downInit));
+      el.dispatchEvent(new PointerEvent('pointerup', upInit));
+      el.dispatchEvent(new MouseEvent('mouseup', upInit));
     };
 
     try {
