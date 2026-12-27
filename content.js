@@ -1,4 +1,4 @@
-/* Auto Clicker v4.0 — Content Engine, Multi-Target Picker, Recorder, Safety Guards & Mini-HUD */
+/* Auto Clicker v4.0.2 — Content Engine, Multi-Target Picker, Recorder, Safety Guards & Mini-HUD */
 (() => {
   if (typeof window.__acV3Alive === 'function') {
     try {
@@ -479,7 +479,7 @@
     return { inShadow, stability: score };
   }
 
-  function buildSmartTarget(el, customIntervalMs = 100) {
+  function buildSmartTarget(el, customIntervalMs = 50) {
     const chain = [];
     let cur = el;
     let inShadow = false;
@@ -657,7 +657,7 @@
     const span = Math.max(0.4, (now - clickTimestamps[0]) / 1000);
     if (clickTimestamps.length === 1) {
       return running && !paused
-        ? Math.min(50, 1000 / Math.max(20, activeProfile ? activeProfile.intervalMs : 100))
+        ? Math.min(100, 1000 / Math.max(10, activeProfile ? activeProfile.intervalMs : 50))
         : 0;
     }
     return clickTimestamps.length / span;
@@ -1080,7 +1080,7 @@
             performClick(res.el, profile, false, target);
           }
           const baseMs = target.useCustomInterval ? target.intervalMs : profile.intervalMs;
-          const delay = S.sampleDelay(baseMs, profile.jitterMs, profile.jitterType);
+          const delay = S.sampleDelay(baseMs, target.fixedInterval ? 0 : profile.jitterMs, profile.jitterType);
           const wasPaused = paused;
           nextTime = Math.max(performance.now() + 10, nextTime + delay);
           const ok = await sleepUntil(nextTime, curToken);
@@ -1969,13 +1969,14 @@
       try {
         const now = performance.now();
         if (steps.length > 0) {
-          const delta = Math.max(40, Math.min(10000, Math.round(now - lastClickAt)));
+          const delta = Math.max(10, Math.min(10000, Math.round(now - lastClickAt)));
           steps[steps.length - 1].intervalMs = delta;
           steps[steps.length - 1].useCustomInterval = true;
         }
         lastClickAt = now;
 
-        const step = buildSmartTarget(target, 200);
+        const step = buildSmartTarget(target, 50);
+        step.fixedInterval = true;
         steps.push(step);
         refreshLabel();
         showRipple(e.clientX, e.clientY, '#ef4444');
