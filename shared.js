@@ -206,6 +206,18 @@
     return { profile: found, matchedByUrl: false, cfg: safeCfg };
   }
 
+  function mouseButtonState(button) {
+    switch (button) {
+      case 'right':
+        return { button: 2, buttons: 2 };
+      case 'middle':
+        return { button: 1, buttons: 4 };
+      default:
+        // Left click is also used for the configured double-click mode.
+        return { button: 0, buttons: 1 };
+    }
+  }
+
   function sampleDelay(baseMs, jitterMs, jitterType = 'gaussian') {
     const safe = Math.max(20, Number(baseMs) || 100);
     const j = Math.max(0, Number(jitterMs) || 0);
@@ -242,6 +254,7 @@
     matchUrlPattern,
     resolveActiveProfile,
     sampleDelay,
+    mouseButtonState,
     formatNumber,
   };
 })();
