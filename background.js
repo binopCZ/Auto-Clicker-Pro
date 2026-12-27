@@ -17,12 +17,13 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 
 function isRestrictedUrl(url = '') {
+  if (!url) return false;
   return (
-    !url ||
     url.startsWith('chrome://') ||
     url.startsWith('chrome-extension://') ||
     url.startsWith('edge://') ||
     url.startsWith('about:') ||
+    url.startsWith('view-source:') ||
     url.startsWith('https://chromewebstore.google.com')
   );
 }
@@ -48,8 +49,19 @@ function setBadge(tabId, state) {
 }
 
 async function getActiveTab() {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (tab) return tab;
+  const [normalFocused] = await chrome.tabs.query({
+    active: true,
+    lastFocusedWindow: true,
+    windowType: 'normal',
+  });
+  if (normalFocused) return normalFocused;
+
+  const [focused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (focused) return focused;
+
+  const [normalAny] = await chrome.tabs.query({ active: true, windowType: 'normal' });
+  if (normalAny) return normalAny;
+
   const fallback = await chrome.tabs.query({ active: true, currentWindow: true });
   return fallback[0] || null;
 }
@@ -77,7 +89,12 @@ async function sendToActiveTab(message) {
       const res = await chrome.tabs.sendMessage(tab.id, message);
       return attachMeta(res);
     } catch (__) {
-      return { ok: false, error: 'inject-failed', tabId: tab.id, tabUrl: tab.url || '' };
+      return {
+        ok: false,
+        error: tab.url && tab.url.startsWith('file://') ? 'file-restricted' : 'inject-failed',
+        tabId: tab.id,
+        tabUrl: tab.url || '',
+      };
     }
   }
 }

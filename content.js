@@ -1084,49 +1084,60 @@
       for (const node of path) {
         if (node && node.nodeType === 1 && !isOwnOverlay(node)) return node;
       }
-      return e.target;
+      return e.target && e.target.nodeType === 1 ? e.target : null;
     };
 
     const blockEvent = (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
     };
 
     const onMove = (e) => {
       const target = getRealTarget(e);
       if (!target || target === document.documentElement || target === document.body) return;
-      const r = target.getBoundingClientRect();
-      hoverBox.style.left = r.left + 'px';
-      hoverBox.style.top = r.top + 'px';
-      hoverBox.style.width = r.width + 'px';
-      hoverBox.style.height = r.height + 'px';
+      try {
+        const r = target.getBoundingClientRect();
+        hoverBox.style.left = r.left + 'px';
+        hoverBox.style.top = r.top + 'px';
+        hoverBox.style.width = r.width + 'px';
+        hoverBox.style.height = r.height + 'px';
 
-      const preview = buildSmartTarget(target);
-      const shadowTag = preview.inShadow ? ' · Shadow' : '';
-      tip.textContent = `<${target.tagName.toLowerCase()}> · ${preview.stability}%${shadowTag}`;
-      const tipTop = r.top > 32 ? r.top - 28 : r.bottom + 8;
-      tip.style.left = Math.max(8, Math.min(window.innerWidth - 220, r.left)) + 'px';
-      tip.style.top = Math.max(8, Math.min(window.innerHeight - 30, tipTop)) + 'px';
+        const preview = buildSmartTarget(target);
+        const shadowTag = preview.inShadow ? ' · Shadow' : '';
+        tip.textContent = `<${target.tagName.toLowerCase()}> · ${preview.stability}%${shadowTag}`;
+        const tipTop = r.top > 32 ? r.top - 28 : r.bottom + 8;
+        tip.style.left = Math.max(8, Math.min(window.innerWidth - 220, r.left)) + 'px';
+        tip.style.top = Math.max(8, Math.min(window.innerHeight - 30, tipTop)) + 'px';
+      } catch (_) {}
     };
 
     const onClick = async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+      blockEvent(e);
       const target = getRealTarget(e);
-      const store = await chrome.storage.local.get(['acConfig']);
-      const cfg = S.migrateConfig(store.acConfig);
-      const { profile } = S.resolveActiveProfile(cfg, location.href);
-      const smartTarget = buildSmartTarget(target, profile.intervalMs || 100);
       cleanup();
+      if (!target) {
+        showToast('Nepodařilo se určit cílový prvek', '#ef4444');
+        return;
+      }
 
-      profile.targets.push(smartTarget);
-      await chrome.storage.local.set({ acConfig: cfg });
-      showRipple(e.clientX, e.clientY, '#10b981');
-      showToast(`Přidán cíl: ${smartTarget.label} (${smartTarget.stability}%)`);
+      try {
+        const store = await chrome.storage.local.get(['acConfig']);
+        const cfg = S.migrateConfig(store.acConfig);
+        const { profile } = S.resolveActiveProfile(cfg, location.href);
+        const smartTarget = buildSmartTarget(target, profile.intervalMs || 100);
+        profile.targets.push(smartTarget);
+        await chrome.storage.local.set({ acConfig: cfg });
+        showRipple(e.clientX, e.clientY, '#10b981');
+        showToast(`Přidán cíl: ${smartTarget.label} (${smartTarget.stability}%)`);
+      } catch (_) {
+        showToast('Chyba při ukládání cíle', '#ef4444');
+      }
     };
 
     const onKey = (e) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         cleanup();
         showToast('Výběr cíle zrušen', '#64748b');
       }
@@ -1135,27 +1146,29 @@
     function cleanup() {
       pickerActive = false;
       stopPickerFn = null;
-      document.removeEventListener('mousemove', onMove, true);
-      document.removeEventListener('mousedown', blockEvent, true);
-      document.removeEventListener('pointerdown', blockEvent, true);
-      document.removeEventListener('mouseup', blockEvent, true);
-      document.removeEventListener('click', onClick, true);
-      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('mousemove', onMove, true);
+      window.removeEventListener('mousedown', blockEvent, true);
+      window.removeEventListener('pointerdown', blockEvent, true);
+      window.removeEventListener('mouseup', blockEvent, true);
+      window.removeEventListener('pointerup', blockEvent, true);
+      window.removeEventListener('click', onClick, true);
+      window.removeEventListener('keydown', onKey, true);
       hoverBox.remove();
       tip.remove();
       banner.remove();
     }
 
     stopPickerFn = cleanup;
-    document.addEventListener('mousemove', onMove, true);
-    document.addEventListener('mousedown', blockEvent, true);
-    document.addEventListener('pointerdown', blockEvent, true);
-    document.addEventListener('mouseup', blockEvent, true);
-    document.addEventListener('click', onClick, true);
-    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('mousemove', onMove, true);
+    window.addEventListener('mousedown', blockEvent, true);
+    window.addEventListener('pointerdown', blockEvent, true);
+    window.addEventListener('mouseup', blockEvent, true);
+    window.addEventListener('pointerup', blockEvent, true);
+    window.addEventListener('click', onClick, true);
+    window.addEventListener('keydown', onKey, true);
   }
 
-  // --- Macro Recorder ---
+  // --- Macro Recorder (Shadow DOM isolated banner) ---
   function startRecorder() {
     if (recording) return buildStatus();
     if (running) stopEngine();
@@ -1165,88 +1178,153 @@
     const steps = [];
     let lastClickAt = performance.now();
 
-    const banner = document.createElement('div');
-    banner.setAttribute('data-ac-overlay', '1');
-    banner.style.cssText = [
-      'position:fixed',
-      'top:14px',
-      'left:50%',
-      'transform:translateX(-50%)',
-      'display:flex',
-      'align-items:center',
-      'gap:10px',
-      'padding:8px 14px',
-      'border-radius:999px',
-      'background:rgba(11,15,23,0.92)',
-      'backdrop-filter:blur(14px)',
-      'color:#f8fafc',
-      'border:1px solid rgba(239,68,68,0.55)',
-      'font:600 12px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif',
-      'z-index:2147483647',
-      'box-shadow:0 10px 28px rgba(0,0,0,0.45)',
-    ].join(';');
+    const recHost = document.createElement('div');
+    recHost.setAttribute('data-ac-overlay', '1');
+    recHost.style.cssText =
+      'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2147483647;';
+    const recShadow = recHost.attachShadow({ mode: 'open' });
 
+    const recStyle = document.createElement('style');
+    recStyle.textContent = `
+      :host { all: initial; }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 10px 7px 14px;
+        border-radius: 999px;
+        background: rgba(11, 15, 23, 0.94);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        color: #f8fafc;
+        border: 1px solid rgba(239, 68, 68, 0.6);
+        font: 600 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+        user-select: none;
+        white-space: nowrap;
+      }
+      .btn-save {
+        border: none;
+        border-radius: 999px;
+        background: #10b981;
+        color: #042016;
+        font: 700 11px/1 system-ui, sans-serif;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      .btn-save:hover { filter: brightness(1.08); }
+      .btn-cancel {
+        border: 1px solid rgba(255,255,255,0.18);
+        border-radius: 999px;
+        background: rgba(255,255,255,0.08);
+        color: #cbd5e1;
+        font: 600 11px/1 system-ui, sans-serif;
+        padding: 5px 9px;
+        cursor: pointer;
+      }
+      .btn-cancel:hover { background: rgba(255,255,255,0.16); color: #fff; }
+    `;
+
+    const bar = document.createElement('div');
+    bar.className = 'bar';
     const label = document.createElement('span');
     label.textContent = '● Nahrávám makro · 0 kroků';
     const doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'btn-save';
     doneBtn.textContent = 'Uložit';
-    doneBtn.style.cssText =
-      'border:none;border-radius:999px;background:#ef4444;color:#fff;font:700 11px/1 system-ui,sans-serif;padding:5px 10px;cursor:pointer;';
-    banner.append(label, doneBtn);
-    document.documentElement.appendChild(banner);
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn-cancel';
+    cancelBtn.textContent = 'Zrušit';
+    bar.append(label, doneBtn, cancelBtn);
+    recShadow.append(recStyle, bar);
+    document.documentElement.appendChild(recHost);
 
     const onClickCapture = (e) => {
       const path = e.composedPath ? e.composedPath() : [e.target];
-      if (path.some((n) => isOwnOverlay(n))) return;
+      if (path.some((n) => n === recHost || isOwnOverlay(n))) return;
       const target = path.find((n) => n && n.nodeType === 1);
       if (!target) return;
 
-      const now = performance.now();
-      const delta = steps.length ? Math.max(40, Math.min(10000, Math.round(now - lastClickAt))) : 100;
-      lastClickAt = now;
+      try {
+        const now = performance.now();
+        const delta = steps.length
+          ? Math.max(40, Math.min(10000, Math.round(now - lastClickAt)))
+          : 100;
+        lastClickAt = now;
 
-      const step = buildSmartTarget(target, delta);
-      step.useCustomInterval = steps.length > 0;
-      steps.push(step);
-      label.textContent = `● Nahrávám makro · ${steps.length} ${steps.length === 1 ? 'krok' : steps.length < 5 ? 'kroky' : 'kroků'}`;
-      showRipple(e.clientX, e.clientY, '#ef4444');
+        const step = buildSmartTarget(target, delta);
+        step.useCustomInterval = steps.length > 0;
+        steps.push(step);
+        label.textContent = `● Nahrávám makro · ${steps.length} ${steps.length === 1 ? 'krok' : steps.length < 5 ? 'kroky' : 'kroků'}`;
+        showRipple(e.clientX, e.clientY, '#ef4444');
+      } catch (_) {}
     };
 
     const onKey = (e) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        finish(true);
+      }
+    };
+
+    const onPageHide = () => {
+      if (recording && steps.length) {
         finish(true);
       }
     };
 
     async function finish(save = true) {
-      if (!recording) return;
+      if (!recording) return buildStatus();
       recording = false;
       stopRecordFn = null;
-      document.removeEventListener('click', onClickCapture, true);
-      document.removeEventListener('keydown', onKey, true);
-      banner.remove();
+      window.removeEventListener('click', onClickCapture, true);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pagehide', onPageHide);
+      recHost.remove();
 
       if (save && steps.length) {
-        const store = await chrome.storage.local.get(['acConfig']);
-        const cfg = S.migrateConfig(store.acConfig);
-        const { profile } = S.resolveActiveProfile(cfg, location.href);
-        profile.targets.push(...steps);
-        await chrome.storage.local.set({ acConfig: cfg });
-        showToast(`Uloženo ${steps.length} kroků makra`, '#10b981');
+        try {
+          const store = await chrome.storage.local.get(['acConfig']);
+          const cfg = S.migrateConfig(store.acConfig);
+          const { profile } = S.resolveActiveProfile(cfg, location.href);
+          profile.targets.push(...steps);
+          await chrome.storage.local.set({ acConfig: cfg });
+          showToast(`Uloženo ${steps.length} kroků makra`, '#10b981');
+        } catch (_) {
+          showToast('Chyba při ukládání makra', '#ef4444');
+        }
       } else {
-        showToast('Nahrávání ukončeno', '#64748b');
+        showToast(save ? 'Žádné kroky nebyly nahrány' : 'Nahrávání zrušeno', '#64748b');
       }
       notifyState('idle');
+      return buildStatus();
     }
 
+    const stopBubble = (e) => {
+      e.stopPropagation();
+    };
+    doneBtn.addEventListener('pointerdown', stopBubble);
+    doneBtn.addEventListener('mousedown', stopBubble);
     doneBtn.addEventListener('click', (e) => {
+      e.preventDefault();
       e.stopPropagation();
       finish(true);
     });
 
+    cancelBtn.addEventListener('pointerdown', stopBubble);
+    cancelBtn.addEventListener('mousedown', stopBubble);
+    cancelBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      finish(false);
+    });
+
     stopRecordFn = finish;
-    document.addEventListener('click', onClickCapture, true);
-    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('click', onClickCapture, true);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pagehide', onPageHide);
     notifyState('recording');
     return buildStatus();
   }
@@ -1320,8 +1398,7 @@
 
     if (msg.type === 'AC_TOGGLE_RECORD') {
       if (recording && stopRecordFn) {
-        stopRecordFn(true);
-        sendResponse(buildStatus());
+        Promise.resolve(stopRecordFn(true)).then((status) => sendResponse(status));
       } else {
         sendResponse(startRecorder());
       }

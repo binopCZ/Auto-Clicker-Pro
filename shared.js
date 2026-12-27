@@ -178,17 +178,20 @@
   }
 
   function resolveActiveProfile(cfg, url = '') {
-    const safeCfg = migrateConfig(cfg);
+    const safeCfg =
+      cfg && cfg.version === 3 && Array.isArray(cfg.profiles) && cfg.profiles.length > 0
+        ? cfg
+        : migrateConfig(cfg);
     if (safeCfg.autoMatchUrl && url) {
       const matched = safeCfg.profiles.find(
         (p) => p.urlPattern && matchUrlPattern(url, p.urlPattern)
       );
-      if (matched) return { profile: matched, matchedByUrl: true };
+      if (matched) return { profile: matched, matchedByUrl: true, cfg: safeCfg };
     }
     const found =
       safeCfg.profiles.find((p) => p.id === safeCfg.activeProfileId) ||
       safeCfg.profiles[0];
-    return { profile: found, matchedByUrl: false };
+    return { profile: found, matchedByUrl: false, cfg: safeCfg };
   }
 
   // Box-Muller transform for natural human-like Gaussian timing jitter

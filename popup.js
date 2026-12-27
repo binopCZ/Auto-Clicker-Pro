@@ -576,14 +576,28 @@ el('hud-toggle-btn').addEventListener('click', () => {
   );
 });
 
+function formatTabError(res, fallback) {
+  if (!res) return fallback || 'Nepodařilo se spojit se stránkou. Zkus stránku obnovit (F5).';
+  if (res.error === 'restricted') return 'Na této systémové stránce prohlížeče nelze pracovat.';
+  if (res.error === 'file-restricted') {
+    return 'Pro lokální soubory (file://) povol „Přístup k adresám URL souborů“ v chrome://extensions.';
+  }
+  if (res.error === 'no-tab') return 'Nenalezen žádný aktivní list prohlížeče.';
+  if (res.error === 'inject-failed') {
+    return 'Nepodařilo se připojit ke stránce. Obnov stránku (F5) a zkus to znovu.';
+  }
+  return fallback || 'Akce se nezdařila.';
+}
+
 // Targets tab
 el('picker-btn').addEventListener('click', () => {
   showError('');
   chrome.runtime.sendMessage(
     { type: 'AC_TO_TAB', payload: { type: 'AC_START_PICKER' } },
     (res) => {
-      if (!res || res.error === 'restricted') {
-        showError('Na této systémové stránce nelze vybírat prvky.');
+      void chrome.runtime.lastError;
+      if (!res || !res.ok) {
+        showError(formatTabError(res, 'Na této stránce nelze vybírat prvky.'));
         return;
       }
       if (!isSidePanel) window.close();
@@ -770,13 +784,14 @@ el('toggle-btn').addEventListener('click', () => {
   chrome.runtime.sendMessage(
     { type: 'AC_TO_TAB', payload: { type: 'AC_TOGGLE' } },
     (res) => {
-      if (!res || res.error === 'restricted') {
-        showError('Na této systémové stránce nelze klikat.');
-        return;
-      }
-      if (res.error === 'no-targets') {
+      void chrome.runtime.lastError;
+      if (res && res.error === 'no-targets') {
         showError('Nejdřív přidej alespoň jeden aktivní cíl.');
         switchTab('targets');
+        return;
+      }
+      if (!res || !res.ok) {
+        showError(formatTabError(res, 'Na této stránce nelze klikat.'));
         return;
       }
       runtime = { ...runtime, ...res };
@@ -789,6 +804,7 @@ el('pause-btn').addEventListener('click', () => {
   chrome.runtime.sendMessage(
     { type: 'AC_TO_TAB', payload: { type: 'AC_TOGGLE_PAUSE' } },
     (res) => {
+      void chrome.runtime.lastError;
       if (res && res.ok) {
         runtime = { ...runtime, ...res };
         renderStatusOnly();
@@ -802,8 +818,9 @@ function triggerRecord() {
   chrome.runtime.sendMessage(
     { type: 'AC_TO_TAB', payload: { type: 'AC_TOGGLE_RECORD' } },
     (res) => {
-      if (!res || res.error === 'restricted') {
-        showError('Na této stránce nelze nahrávat makro.');
+      void chrome.runtime.lastError;
+      if (!res || !res.ok) {
+        showError(formatTabError(res, 'Na této stránce nelze nahrávat makro.'));
         return;
       }
       runtime = { ...runtime, ...res };
@@ -820,6 +837,7 @@ function pollStatus() {
   chrome.runtime.sendMessage(
     { type: 'AC_TO_TAB', payload: { type: 'AC_STATUS' } },
     (res) => {
+      void chrome.runtime.lastError;
       if (res && typeof res.running === 'boolean') {
         const prevStep = runtime.activeStepIndex;
         runtime = { ...runtime, ...res };
@@ -847,10 +865,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
 async function init() {
   const store = await chrome.storage.local.get(['acConfig']);
   cfg = S.migrateConfig(store.acConfig);
+  render();
 
   chrome.runtime.sendMessage({ type: 'AC_ACTIVE_TAB_INFO' }, (info) => {
-    if (info && info.url) activeUrl = info.url;
-    render();
+    void chrome.runtime.lastError;
+    if (info && info.url && info.url !== activeUrl) {
+      activeUrl = info.url;
+      render();
+    }
     pollStatus();
   });
 
