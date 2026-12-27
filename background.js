@@ -1,84 +1,158 @@
-/* Auto Clicker — Manifest V3 Service Worker */
-const DEFAULT_CONFIG = {
-  theme: 'dark',
-  mode: 'sequential',
-  intervalMs: 100,
-  jitterMs: 15,
-  button: 'left',
-  maxClicks: 0,
-  showRipple: true,
-  soundEnabled: false,
-  targets: [],
-};
+/* Auto Clicker v3.0 — Manifest V3 Service Worker */
+importScripts('shared.js');
+
+const { migrateConfig } = globalThis.ACShared;
+
+async function ensureConfig() {
+  const saved = await chrome.storage.local.get(['acConfig']);
+  const cfg = migrateConfig(saved.acConfig);
+  if (!saved.acConfig || saved.acConfig.version !== 3) {
+    await chrome.storage.local.set({ acConfig: cfg });
+  }
+  return cfg;
+}
 
 chrome.runtime.onInstalled.addListener(async () => {
-  const saved = await chrome.storage.local.get(['acConfig']);
-  if (!saved.acConfig) {
-    await chrome.storage.local.set({ acConfig: DEFAULT_CONFIG });
-  }
+  await ensureConfig();
 });
 
 function isRestrictedUrl(url = '') {
   return (
     !url ||
     url.startsWith('chrome://') ||
+    url.startsWith('chrome-extension://') ||
     url.startsWith('edge://') ||
     url.startsWith('about:') ||
     url.startsWith('https://chromewebstore.google.com')
   );
 }
 
-function setBadge(tabId, running) {
+function setBadge(tabId, state) {
   if (!tabId) return;
-  chrome.action.setBadgeText({ tabId, text: running ? 'ON' : '' });
-  chrome.action.setBadgeBackgroundColor({
-    tabId,
-    color: running ? '#10b981' : '#0d9488',
-  });
+  let text = '';
+  let color = '#0d9488';
+
+  if (state === 'recording') {
+    text = 'REC';
+    color = '#ef4444';
+  } else if (state === 'paused') {
+    text = 'II';
+    color = '#f59e0b';
+  } else if (state === 'running' || state === true) {
+    text = 'ON';
+    color = '#10b981';
+  }
+
+  chrome.action.setBadgeText({ tabId, text });
+  chrome.action.setBadgeBackgroundColor({ tabId, color });
+}
+
+async function getActiveTab() {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (tab) return tab;
+  const fallback = await chrome.tabs.query({ active: true, currentWindow: true });
+  return fallback[0] || null;
 }
 
 async function sendToActiveTab(message) {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const tab = await getActiveTab();
   if (!tab || !tab.id) return { ok: false, error: 'no-tab' };
-  if (isRestrictedUrl(tab.url)) return { ok: false, error: 'restricted' };
+  if (isRestrictedUrl(tab.url)) return { ok: false, error: 'restricted', tabUrl: tab.url || '' };
+
+  const attachMeta = (res) => ({
+    ...(res || { ok: false }),
+    tabId: tab.id,
+    tabUrl: tab.url || '',
+  });
 
   try {
     const res = await chrome.tabs.sendMessage(tab.id, message);
-    return { ...res, tabId: tab.id };
+    return attachMeta(res);
   } catch (_) {
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        files: ['content.js'],
+        files: ['shared.js', 'content.js'],
       });
       const res = await chrome.tabs.sendMessage(tab.id, message);
-      return { ...res, tabId: tab.id };
+      return attachMeta(res);
     } catch (__) {
-      return { ok: false, error: 'inject-failed' };
+      return { ok: false, error: 'inject-failed', tabId: tab.id, tabUrl: tab.url || '' };
     }
   }
 }
 
+function stateFromResponse(res) {
+  if (!res) return 'idle';
+  if (res.recording) return 'recording';
+  if (res.running && res.paused) return 'paused';
+  if (res.running) return 'running';
+  return 'idle';
+}
+
 chrome.commands.onCommand.addListener(async (command) => {
+  await ensureConfig();
   if (command === 'toggle-clicking') {
     const res = await sendToActiveTab({ type: 'AC_TOGGLE' });
-    if (res && res.tabId) setBadge(res.tabId, Boolean(res.running));
+    if (res && res.tabId) setBadge(res.tabId, stateFromResponse(res));
   } else if (command === 'pick-target') {
     await sendToActiveTab({ type: 'AC_START_PICKER' });
+  } else if (command === 'toggle-pause') {
+    const res = await sendToActiveTab({ type: 'AC_TOGGLE_PAUSE' });
+    if (res && res.tabId) setBadge(res.tabId, stateFromResponse(res));
+  } else if (command === 'toggle-hud') {
+    await sendToActiveTab({ type: 'AC_TOGGLE_HUD' });
   }
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'AC_STATE') {
     const tabId = sender.tab && sender.tab.id;
-    setBadge(tabId, Boolean(msg.running));
+    const state = msg.state || (msg.paused ? 'paused' : msg.running ? 'running' : 'idle');
+    setBadge(tabId, state);
     sendResponse({ ok: true });
-  } else if (msg.type === 'AC_TO_TAB') {
+    return false;
+  }
+
+  if (msg.type === 'AC_TO_TAB') {
     sendToActiveTab(msg.payload).then((res) => {
-      if (res && res.tabId && typeof res.running === 'boolean') {
-        setBadge(res.tabId, res.running);
+      if (
+        res &&
+        res.tabId &&
+        (typeof res.running === 'boolean' || typeof res.recording === 'boolean')
+      ) {
+        setBadge(res.tabId, stateFromResponse(res));
       }
       sendResponse(res || { ok: false });
+    });
+    return true;
+  }
+
+  if (msg.type === 'AC_ACTIVE_TAB_INFO') {
+    getActiveTab().then((tab) => {
+      sendResponse({
+        ok: Boolean(tab),
+        tabId: tab ? tab.id : null,
+        url: tab ? tab.url || '' : '',
+        title: tab ? tab.title || '' : '',
+        restricted: tab ? isRestrictedUrl(tab.url) : true,
+      });
+    });
+    return true;
+  }
+
+  if (msg.type === 'AC_OPEN_SIDEPANEL') {
+    getActiveTab().then(async (tab) => {
+      try {
+        if (chrome.sidePanel && chrome.sidePanel.open && tab && tab.windowId) {
+          await chrome.sidePanel.open({ windowId: tab.windowId });
+          sendResponse({ ok: true });
+        } else {
+          sendResponse({ ok: false, error: 'unsupported' });
+        }
+      } catch (_) {
+        sendResponse({ ok: false, error: 'open-failed' });
+      }
     });
     return true;
   }

@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Auto Clicker (Redesigned)",
-  "version": "2.0.1",
-  "description": "Moderní, rychlý a 100% lokální auto-clicker pro Chrome. Více cílů, čisté tmavé i světlé rozhraní, klávesové zkratky a žádné sledování.",
+  "name": "Auto Clicker v3.0",
+  "version": "3.0.0",
+  "description": "Vlajkový lokální auto-clicker nové generace: chytré auto-heal selektory (CSS/ARIA/XPath/Shadow DOM), workflow podmínky, Gaussian jitter, anti-drift časování, profily podle URL, Side Panel a živý Mini-HUD.",
   "permissions": [
     "activeTab",
     "storage",
-    "scripting"
+    "scripting",
+    "sidePanel"
   ],
   "commands": {
     "toggle-clicking": {
@@ -19,14 +20,29 @@
       "suggested_key": {
         "default": "Alt+Shift+P"
       },
-      "description": "Vybrat nový cíl na stránce"
+      "description": "Vybrat nový chytrý cíl na stránce"
+    },
+    "toggle-pause": {
+      "suggested_key": {
+        "default": "Alt+Shift+X"
+      },
+      "description": "Pozastavit nebo obnovit klikání"
+    },
+    "toggle-hud": {
+      "suggested_key": {
+        "default": "Alt+Shift+H"
+      },
+      "description": "Zobrazit nebo skrýt živý Mini-HUD na stránce"
     }
   },
   "background": {
     "service_worker": "background.js"
   },
+  "side_panel": {
+    "default_path": "popup.html?view=sidepanel"
+  },
   "action": {
-    "default_title": "Auto Clicker",
+    "default_title": "Auto Clicker v3.0",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -45,6 +61,7 @@
         "<all_urls>"
       ],
       "js": [
+        "shared.js",
         "content.js"
       ],
       "run_at": "document_idle"
