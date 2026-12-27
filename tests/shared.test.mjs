@@ -1,12 +1,8 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import '../shared.js';
 
-const context = { console, Math, Date, Number, String, Boolean, Array, Set, RegExp };
-context.globalThis = context;
-vm.runInNewContext(fs.readFileSync(new URL('../shared.js', import.meta.url), 'utf8'), context);
-const AC = context.ACShared;
+const AC = globalThis.ACShared;
 
 test('clampNumber safely bounds numeric input and uses fallback for invalid input', () => {
   assert.equal(AC.clampNumber('25', 20, 100, 50), 25);
