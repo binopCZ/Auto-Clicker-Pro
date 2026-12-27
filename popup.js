@@ -496,7 +496,7 @@ function renderTargets(profile) {
         const raw = editorDelayInput.value.trim();
         if (raw === '') return;
         const val = Number(raw);
-        if (Number.isFinite(val) && val >= 20 && val <= 10000) {
+        if (Number.isFinite(val) && val >= 10 && val <= 10000) {
           t.intervalMs = Math.round(val);
           t.useCustomInterval = t.intervalMs !== profile.intervalMs;
           msInput.value = t.intervalMs;
