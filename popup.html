@@ -144,11 +144,11 @@
         <div class="jitter-row">
           <div class="jitter-left">
             <div class="field-head">
-              <label for="jitter-range" data-i18n="jitterLabel">Natural rhythm</label>
+              <label for="jitter-range" data-i18n="jitterLabel">Timing variation</label>
               <span id="jitter-readout" class="mono accent-text">±15 ms</span>
             </div>
-            <input id="jitter-range" type="range" min="0" max="120" step="5" value="15" />
-            <div class="sub-hint" data-i18n="jitterHint">Subtly varies pauses so clicks feel human</div>
+            <input id="jitter-range" type="range" min="0" max="120" step="5" value="0" />
+            <div class="sub-hint" data-i18n="jitterHint">Adds timing variation; set to 0 for fixed intervals</div>
           </div>
           <div class="bell-wrap" data-i18n-title="bellTitle" title="Random timing distribution (Gaussian curve)">
             <svg id="bell-svg" viewBox="0 0 74 34" aria-hidden="true">
