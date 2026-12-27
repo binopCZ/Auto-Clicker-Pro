@@ -545,21 +545,26 @@
   }
 
   // --- Click Execution ---
-  function performClick(el, profile, forceVisibility = false) {
+  function performClick(el, profile, forceVisibility = false, target = null, countTelemetry = true) {
     if (!el || !el.isConnected) return false;
     if (!forceVisibility && !isVisible(el)) return false;
+
+    const effectiveButton =
+      target && target.button && target.button !== 'default'
+        ? target.button
+        : profile.button || 'left';
 
     const rect = el.getBoundingClientRect();
     let offsetX = 0;
     let offsetY = 0;
-    if (profile.humanOffset && profile.jitterMs > 0) {
+    if (profile.humanOffset && profile.jitterMs > 0 && countTelemetry) {
       offsetX = (Math.random() * 2 - 1) * Math.min(8, rect.width * 0.16);
       offsetY = (Math.random() * 2 - 1) * Math.min(6, rect.height * 0.16);
     }
 
     const x = Math.round(rect.left + rect.width / 2 + offsetX);
     const y = Math.round(rect.top + rect.height / 2 + offsetY);
-    const btnCode = profile.button === 'right' ? 2 : profile.button === 'middle' ? 1 : 0;
+    const btnCode = effectiveButton === 'right' ? 2 : effectiveButton === 'middle' ? 1 : 0;
 
     const common = {
       bubbles: true,
@@ -577,11 +582,11 @@
       el.dispatchEvent(new PointerEvent('pointerup', common));
       el.dispatchEvent(new MouseEvent('mouseup', common));
 
-      if (profile.button === 'right') {
+      if (effectiveButton === 'right') {
         el.dispatchEvent(new MouseEvent('contextmenu', common));
-      } else if (profile.button === 'middle') {
+      } else if (effectiveButton === 'middle') {
         el.dispatchEvent(new MouseEvent('auxclick', common));
-      } else if (profile.button === 'double') {
+      } else if (effectiveButton === 'double') {
         if (typeof el.click === 'function') el.click();
         else el.dispatchEvent(new MouseEvent('click', common));
         el.dispatchEvent(new MouseEvent('dblclick', common));
@@ -593,15 +598,17 @@
       return false;
     }
 
-    if (profile.showRipple && rect.width > 0 && rect.height > 0) {
-      showRipple(x, y, '#10b981');
+    if ((profile.showRipple || !countTelemetry) && rect.width > 0 && rect.height > 0) {
+      showRipple(x, y, countTelemetry ? '#10b981' : '#06b6d4');
     }
 
-    const now = performance.now();
-    totalClicks += 1;
-    clickTimestamps.push(now);
-    while (clickTimestamps.length && now - clickTimestamps[0] > 3000) {
-      clickTimestamps.shift();
+    if (countTelemetry) {
+      const now = performance.now();
+      totalClicks += 1;
+      clickTimestamps.push(now);
+      while (clickTimestamps.length && now - clickTimestamps[0] > 3000) {
+        clickTimestamps.shift();
+      }
     }
     return true;
   }
@@ -995,7 +1002,7 @@
               healTotal += 1;
               sessionHeals[target.id] = (sessionHeals[target.id] || 0) + 1;
             }
-            performClick(res.el, profile, target.condition === 'always');
+            performClick(res.el, profile, target.condition === 'always', target);
           }
           const baseMs = target.useCustomInterval ? target.intervalMs : profile.intervalMs;
           const delay = S.sampleDelay(baseMs, profile.jitterMs, profile.jitterType);
@@ -1027,7 +1034,7 @@
                 healTotal += 1;
                 sessionHeals[target.id] = (sessionHeals[target.id] || 0) + 1;
               }
-              performClick(res.el, profile, target.condition === 'always');
+              performClick(res.el, profile, target.condition === 'always', target);
             }
             if (checkLimits(profile)) break;
 
@@ -1314,11 +1321,15 @@
   }
 
   // --- Continuous Multi-Target Shadow-Piercing Element Picker ---
-  function startPicker() {
+  function startPicker(options = {}) {
     if (pickerActive) return buildStatus();
     if (recording && stopRecordFn) stopRecordFn(true);
     if (running) stopEngine();
     pickerActive = true;
+
+    const replaceId = options && options.replaceTargetId ? String(options.replaceTargetId) : '';
+    const replaceLabel = options && options.replaceLabel ? String(options.replaceLabel) : '';
+    const isReplaceMode = Boolean(replaceId);
 
     const sessionTargets = []; // [{ id, label, el, pin }]
     let moveRaf = 0;
@@ -1404,26 +1415,30 @@
     const dot = document.createElement('span');
     dot.className = 'dot';
     const statusLabel = document.createElement('span');
-    statusLabel.textContent = 'Klikej na cíle (0)';
+    statusLabel.textContent = isReplaceMode
+      ? `Vyber nové tlačítko pro „${replaceLabel.slice(0, 20) || 'cíl'}“`
+      : 'Klikej na cíle (0)';
     const hint = document.createElement('span');
     hint.className = 'hint';
-    hint.textContent = '· můžeš scrollovat';
+    hint.textContent = isReplaceMode ? '· ESC zruší' : '· můžeš scrollovat';
     const undoBtn = document.createElement('button');
     undoBtn.type = 'button';
     undoBtn.className = 'btn';
     undoBtn.textContent = '↶ Zpět';
     undoBtn.disabled = true;
+    undoBtn.hidden = isReplaceMode;
     undoBtn.title = 'Odebrat naposledy vybraný cíl';
     const doneBtn = document.createElement('button');
     doneBtn.type = 'button';
     doneBtn.className = 'btn btn-done';
     doneBtn.textContent = 'Hotovo';
+    doneBtn.hidden = isReplaceMode;
     doneBtn.title = 'Ukončit výběr a nechat cíle uložené (ESC / Enter)';
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'btn btn-cancel';
     cancelBtn.textContent = 'Zrušit';
-    cancelBtn.title = 'Zrušit cíle přidané během tohoto výběru';
+    cancelBtn.title = isReplaceMode ? 'Zrušit změnu cíle' : 'Zrušit cíle přidané během tohoto výběru';
 
     bar.append(dot, statusLabel, hint, undoBtn, doneBtn, cancelBtn);
     pickerShadow.append(pStyle, bar);
@@ -1435,6 +1450,7 @@
     };
 
     const refreshBar = () => {
+      if (isReplaceMode) return;
       const n = sessionTargets.length;
       if (n === 0) {
         statusLabel.textContent = 'Klikej na cíle (0)';
@@ -1576,6 +1592,29 @@
 
       try {
         const smartTarget = buildSmartTarget(target, 100);
+
+        if (isReplaceMode) {
+          cleanup(true);
+          showRipple(e.clientX, e.clientY, '#06b6d4');
+          enqueueStorage(async () => {
+            const store = await chrome.storage.local.get(['acConfig']);
+            const cfg = S.migrateConfig(store.acConfig);
+            const { profile } = S.resolveActiveProfile(cfg, location.href);
+            const existing = profile.targets.find((x) => x.id === replaceId);
+            if (existing) {
+              existing.label = smartTarget.label;
+              existing.selector = smartTarget.selector;
+              existing.fallbacks = smartTarget.fallbacks;
+              existing.inShadow = smartTarget.inShadow;
+              existing.stability = smartTarget.stability;
+              existing.healCount = 0;
+            }
+            await chrome.storage.local.set({ acConfig: cfg });
+          });
+          showToast(`Změněno na: ${smartTarget.label} (${smartTarget.stability}%)`, '#06b6d4');
+          return;
+        }
+
         const entryNum = sessionTargets.length + 1;
         const pin = createPin(target, entryNum);
         sessionTargets.push({ id: smartTarget.id, label: smartTarget.label, el: target, pin });
@@ -1937,6 +1976,27 @@
     return { ok: true, found: true, healed: res.healed, kind: res.kind };
   }
 
+  async function testClickTarget(target) {
+    const res = findElementSmart(target);
+    if (!res.el) {
+      showToast('Toto tlačítko na aktuální stránce není', '#f59e0b');
+      return { ok: true, clicked: false };
+    }
+    const profile = await loadProfile();
+    if (!isInViewport(res.el)) {
+      try {
+        res.el.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+      } catch (_) {}
+    }
+    const ok = performClick(res.el, profile, true, target, false);
+    if (ok) {
+      showToast(`Test kliknutí: „${target.label}“`, '#06b6d4');
+    } else {
+      showToast('Na tento prvek se nepodařilo kliknout', '#ef4444');
+    }
+    return { ok: true, clicked: ok, healed: res.healed, kind: res.kind };
+  }
+
   function buildStatus() {
     return {
       ok: true,
@@ -1969,7 +2029,7 @@
     }
 
     if (msg.type === 'AC_START_PICKER') {
-      sendResponse(startPicker());
+      sendResponse(startPicker(msg));
       return true;
     }
 
@@ -1977,7 +2037,7 @@
       if (pickerActive && stopPickerFn) {
         sendResponse(stopPickerFn(true));
       } else {
-        sendResponse(startPicker());
+        sendResponse(startPicker(msg));
       }
       return true;
     }
@@ -2020,6 +2080,11 @@
 
     if (msg.type === 'AC_HIGHLIGHT_TARGET') {
       sendResponse(highlightTarget(msg.target));
+      return true;
+    }
+
+    if (msg.type === 'AC_TEST_CLICK') {
+      testClickTarget(msg.target).then((res) => sendResponse(res));
       return true;
     }
 
