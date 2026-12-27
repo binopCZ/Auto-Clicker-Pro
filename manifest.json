@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Auto Clicker",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "Local Chrome auto-clicker with multi-target picking, click recording, profiles, safety controls, and a floating Mini-HUD.",
   "permissions": ["activeTab", "storage", "scripting", "sidePanel"],
   "commands": {
