@@ -602,9 +602,17 @@
       } else if (effectiveButton === 'middle') {
         el.dispatchEvent(new MouseEvent('auxclick', common));
       } else if (effectiveButton === 'double') {
-        if (typeof el.click === 'function') el.click();
-        else el.dispatchEvent(new MouseEvent('click', common));
-        el.dispatchEvent(new MouseEvent('dblclick', common));
+        // A double-click is two complete click sequences followed by dblclick.
+        // Dispatch click events explicitly so their detail values are 1 and 2.
+        for (let clickIndex = 1; clickIndex <= 2; clickIndex += 1) {
+          const clickCommon = { ...common, detail: clickIndex };
+          el.dispatchEvent(new PointerEvent('pointerdown', clickCommon));
+          el.dispatchEvent(new MouseEvent('mousedown', clickCommon));
+          el.dispatchEvent(new PointerEvent('pointerup', clickCommon));
+          el.dispatchEvent(new MouseEvent('mouseup', clickCommon));
+          el.dispatchEvent(new MouseEvent('click', clickCommon));
+        }
+        el.dispatchEvent(new MouseEvent('dblclick', { ...common, detail: 2 }));
       } else {
         if (typeof el.click === 'function') el.click();
         else el.dispatchEvent(new MouseEvent('click', common));
