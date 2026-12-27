@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "Auto Clicker (Redesigned)",
+  "version": "2.0.1",
+  "description": "Moderní, rychlý a 100% lokální auto-clicker pro Chrome. Více cílů, čisté tmavé i světlé rozhraní, klávesové zkratky a žádné sledování.",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "scripting"
+  ],
+  "commands": {
+    "toggle-clicking": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Spustit nebo zastavit automatické klikání"
+    },
+    "pick-target": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Vybrat nový cíl na stránce"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Auto Clicker",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

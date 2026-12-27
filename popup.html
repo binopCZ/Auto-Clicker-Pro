@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="cs" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <title>Auto Clicker</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="header">
+      <div class="brand">
+        <span class="logo">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="12" r="7" />
+            <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+          </svg>
+        </span>
+        <div>
+          <h1>Auto Clicker</h1>
+          <div id="status-line" class="status-line">Připraveno</div>
+        </div>
+      </div>
+      <button id="theme-btn" class="icon-btn" title="Přepnout vzhled" aria-label="Přepnout vzhled">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+      </button>
+    </header>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="click">Klikání</button>
+      <button class="tab" data-tab="targets">Cíle (<span id="targets-count">0</span>)</button>
+      <button class="tab" data-tab="settings">Nastavení</button>
+    </div>
+
+    <main id="panel-click" class="panel active">
+      <div class="stats-row">
+        <div>
+          <span class="meta-label">Rychlost</span>
+          <strong id="cps-value" class="mono">10,0 / s</strong>
+        </div>
+        <div>
+          <span class="meta-label">Kliky</span>
+          <strong id="clicks-value" class="mono">0</strong>
+        </div>
+        <div class="right">
+          <span class="meta-label">Zkratka</span>
+          <strong class="mono">Alt+Shift+S</strong>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="interval-input">Globální interval (ms)</label>
+          <span id="interval-readout" class="mono">100 ms</span>
+        </div>
+        <input id="interval-input" type="number" min="20" max="10000" step="10" value="100" />
+        <div class="presets">
+          <button type="button" data-ms="50">50 ms</button>
+          <button type="button" data-ms="100">100 ms</button>
+          <button type="button" data-ms="250">250 ms</button>
+          <button type="button" data-ms="500">500 ms</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="jitter-range">Náhodná odchylka</label>
+          <span id="jitter-readout" class="mono">±15 ms</span>
+        </div>
+        <input id="jitter-range" type="range" min="0" max="120" step="5" value="15" />
+      </div>
+
+      <div class="segmented">
+        <button type="button" data-mode="sequential" class="active">Sekvenční</button>
+        <button type="button" data-mode="parallel">Paralelní</button>
+      </div>
+    </main>
+
+    <main id="panel-targets" class="panel">
+      <div id="target-list" class="target-list"></div>
+      <button id="picker-btn" type="button" class="secondary-btn">+ Přidat cíl ze stránky</button>
+    </main>
+
+    <main id="panel-settings" class="panel">
+      <div class="field">
+        <label for="btn-type">Tlačítko myši</label>
+        <select id="btn-type">
+          <option value="left">Levé tlačítko</option>
+          <option value="double">Dvojklik</option>
+          <option value="right">Pravé tlačítko</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="max-clicks">Limit kliků (0 = bez limitu)</label>
+        <input id="max-clicks" type="number" min="0" max="100000" value="0" />
+      </div>
+      <label class="toggle-row">
+        <span>Efekt kliknutí na stránce</span>
+        <input id="ripple-toggle" type="checkbox" checked />
+      </label>
+      <label class="toggle-row">
+        <span>Zvuk při spuštění / stopu</span>
+        <input id="sound-toggle" type="checkbox" />
+      </label>
+    </main>
+
+    <footer class="footer">
+      <div id="error-msg" class="error-msg" hidden></div>
+      <button id="toggle-btn" type="button" class="primary-btn">Spustit</button>
+      <div class="privacy">100 % lokální · bez reklam a trackingu</div>
+    </footer>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
