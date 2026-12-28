@@ -1866,7 +1866,7 @@
     let toolbarStartLeft = 0;
     let toolbarStartTop = 0;
     bar.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || (e.target.closest && e.target.closest('button'))) return;
+      if (e.button !== 0 || (e.target.closest && e.target.closest('button, input, label, .safe-mode'))) return;
       const rect = pickerHost.getBoundingClientRect();
       toolbarDragging = true;
       toolbarPointerId = e.pointerId;
