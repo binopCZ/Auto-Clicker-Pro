@@ -214,7 +214,7 @@
         transform: translate(-50%, -50%);
       }
     `;
-    style.setProperty('--ac-ripple-color', color);
+    markerHost.style.setProperty('--ac-ripple-color', color);
 
     const ring = document.createElement('div');
     ring.className = 'ring';
