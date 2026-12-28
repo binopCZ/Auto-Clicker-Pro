@@ -1445,6 +1445,20 @@
       }
       .btn:hover { background: rgba(255,255,255,0.16); color: #fff; }
       .btn.stop:hover { background: rgba(239,68,68,0.28); border-color: rgba(239,68,68,0.5); color: #fecaca; }
+      .btn.hide {
+        width: 23px;
+        height: 23px;
+        margin-left: 1px;
+        color: #fca5a5;
+        border-color: rgba(239,68,68,0.38);
+        background: rgba(239,68,68,0.12);
+        font: 800 17px/1 system-ui, sans-serif;
+      }
+      .btn.hide:hover {
+        color: #fff;
+        background: rgba(239,68,68,0.72);
+        border-color: rgba(248,113,113,0.85);
+      }
       .btn.start { background: rgba(16,185,129,0.22); border-color: rgba(16,185,129,0.5); color: #6ee7b7; }
     `;
 
@@ -1463,11 +1477,12 @@
         <button class="btn stop" data-stop>
           <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
         </button>
-        <button class="btn" data-pick>
+        <button class="btn" data-pick title="${tr('hudPickTitle')}">
           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2">
             <circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
           </svg>
         </button>
+        <button class="btn hide" data-hide title="${tr('hudHideTitle')}" aria-label="${tr('hudHideTitle')}">×</button>
       </div>
     `;
 
@@ -1483,6 +1498,7 @@
       pauseBtn: pill.querySelector('[data-pause]'),
       stopBtn: pill.querySelector('[data-stop]'),
       pickBtn: pill.querySelector('[data-pick]'),
+      hideBtn: pill.querySelector('[data-hide]'),
     };
 
     hudRefs.pauseBtn.addEventListener('click', (e) => {
@@ -1505,15 +1521,24 @@
       startPicker();
     });
 
+    hudRefs.hideBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      hudVisible = false;
+      updateHud();
+    });
+
     let dragging = false;
+    let dragPointerId = null;
     let startX = 0;
     let startY = 0;
     let origRight = hudPos.right;
     let origBottom = hudPos.bottom;
+    pill.style.touchAction = 'none';
 
     pill.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button')) return;
+      if (e.button !== 0 || (e.target.closest && e.target.closest('button'))) return;
       dragging = true;
+      dragPointerId = e.pointerId;
       startX = e.clientX;
       startY = e.clientY;
       const r = hudHost.getBoundingClientRect();
@@ -1522,10 +1547,11 @@
       try {
         pill.setPointerCapture(e.pointerId);
       } catch (_) {}
+      e.preventDefault();
     });
 
     pill.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
+      if (!dragging || e.pointerId !== dragPointerId) return;
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
       const r = hudHost.getBoundingClientRect();
@@ -1537,9 +1563,13 @@
       hudHost.style.bottom = hudPos.bottom + 'px';
     });
 
-    pill.addEventListener('pointerup', () => {
+    const finishHudDrag = (e) => {
+      if (!dragging || (e && e.pointerId !== dragPointerId)) return;
       dragging = false;
-    });
+      dragPointerId = null;
+    };
+    pill.addEventListener('pointerup', finishHudDrag);
+    pill.addEventListener('pointercancel', finishHudDrag);
 
     updateHud();
   }
@@ -1700,6 +1730,30 @@
       }
       .btn-done:hover { filter: brightness(1.08); background: linear-gradient(135deg, #10b981, #059669); color: #032016; }
       .btn-cancel:hover { background: rgba(239,68,68,0.22); border-color: rgba(239,68,68,0.5); color: #fecaca; }
+      .safe-mode {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 7px;
+        border: 1px solid rgba(16,185,129,0.28);
+        border-radius: 999px;
+        background: rgba(16,185,129,0.08);
+        color: #a7f3d0;
+        font: 600 10.5px/1 system-ui, sans-serif;
+        cursor: pointer;
+        user-select: none;
+      }
+      .safe-mode input {
+        width: 12px;
+        height: 12px;
+        margin: 0;
+        accent-color: #10b981;
+      }
+      .safe-mode.active {
+        background: rgba(16,185,129,0.2);
+        border-color: rgba(52,211,153,0.68);
+        color: #d1fae5;
+      }
     `;
 
     const bar = document.createElement('div');
@@ -1717,6 +1771,17 @@
     const hint = document.createElement('span');
     hint.className = 'hint';
     hint.textContent = isReplaceMode ? tr('pickerReplaceHint') : tr('pickerScrollHint');
+    const safeModeLabel = document.createElement('label');
+    safeModeLabel.className = 'safe-mode';
+    safeModeLabel.title = tr('pickerShieldTitle');
+    const safeModeToggle = document.createElement('input');
+    safeModeToggle.type = 'checkbox';
+    safeModeToggle.checked = false;
+    safeModeToggle.setAttribute('aria-label', tr('pickerShieldLabel'));
+    const safeModeText = document.createElement('span');
+    safeModeText.textContent = tr('pickerShieldLabel');
+    safeModeLabel.append(safeModeToggle, safeModeText);
+
     const undoBtn = document.createElement('button');
     undoBtn.type = 'button';
     undoBtn.className = 'btn';
@@ -1738,9 +1803,55 @@
       ? tr('pickerCancelReplaceTitle')
       : tr('pickerCancelTitle');
 
-    bar.append(dot, statusLabel, hint, undoBtn, doneBtn, cancelBtn);
+    bar.append(dot, statusLabel, hint, safeModeLabel, undoBtn, doneBtn, cancelBtn);
     pickerShadow.append(pStyle, bar);
     document.documentElement.appendChild(pickerHost);
+
+    let safeModeActive = false;
+    let safeOverlayHost = null;
+
+    const setPickerSafeMode = (enabled) => {
+      safeModeActive = Boolean(enabled);
+      safeModeLabel.classList.toggle('active', safeModeActive);
+
+      if (!safeModeActive) {
+        if (safeOverlayHost) safeOverlayHost.remove();
+        safeOverlayHost = null;
+        return;
+      }
+
+      if (safeOverlayHost && safeOverlayHost.isConnected) return;
+
+      safeOverlayHost = document.createElement('div');
+      safeOverlayHost.setAttribute('data-ac-overlay', '1');
+      safeOverlayHost.setAttribute('aria-hidden', 'true');
+      safeOverlayHost.style.cssText =
+        'all:initial;position:fixed;inset:0;width:100vw;height:100vh;z-index:2147483643;pointer-events:auto;display:block;';
+      const shieldShadow = safeOverlayHost.attachShadow({ mode: 'closed' });
+      const shieldStyle = document.createElement('style');
+      shieldStyle.textContent = `
+        :host { all: initial; position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: auto; }
+        .veil {
+          position: fixed; inset: 0; width: 100%; height: 100%;
+          box-sizing: border-box;
+          border: 2px solid rgba(16,185,129,0.62);
+          background: rgba(16,185,129,0.12);
+          box-shadow: inset 0 0 0 2px rgba(16,185,129,0.12);
+          cursor: crosshair;
+          pointer-events: auto;
+          user-select: none;
+          -webkit-user-select: none;
+        }
+      `;
+      const veil = document.createElement('div');
+      veil.className = 'veil';
+      shieldShadow.append(shieldStyle, veil);
+      document.documentElement.appendChild(safeOverlayHost);
+    };
+
+    safeModeToggle.addEventListener('change', () => {
+      setPickerSafeMode(safeModeToggle.checked);
+    });
 
     const isFromPickerBar = (e) => {
       const path = e.composedPath ? e.composedPath() : [e.target];
@@ -1865,6 +1976,23 @@
 
     const getRealTarget = (e) => {
       const path = e.composedPath ? e.composedPath() : [e.target];
+
+      // The shield is the actual event target in Safe mode. Temporarily hide it
+      // to inspect the page element underneath without activating that element.
+      if (safeModeActive && safeOverlayHost && path.some((node) => node === safeOverlayHost)) {
+        const previousDisplay = safeOverlayHost.style.display;
+        safeOverlayHost.style.display = 'none';
+        let underlying = null;
+        try {
+          underlying = document.elementFromPoint(e.clientX, e.clientY);
+        } finally {
+          safeOverlayHost.style.display = previousDisplay || 'block';
+        }
+        return underlying
+          ? promoteInteractiveTarget(underlying, Boolean(e.altKey))
+          : null;
+      }
+
       for (const node of path) {
         if (node && node.nodeType === 1 && !isOwnOverlay(node)) {
           return promoteInteractiveTarget(node, Boolean(e.altKey));
@@ -2056,6 +2184,7 @@
       }
 
       notifyState('idle');
+      setPickerSafeMode(false);
       if (showMiniHud && showHudOnFinish) {
         hudVisible = true;
         ensureHud();
