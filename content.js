@@ -2107,7 +2107,7 @@
   // --- Macro Recorder (Shadow DOM isolated banner + Undo + navigation-safe persistence) ---
   function startRecorder(options = {}) {
     if (recording) return buildStatus();
-    const reopenAppOnFinish = options.reopenApp !== false;
+    const showHudOnFinish = options.showHudOnFinish !== false;
     if (running) stopEngine();
     if (pickerActive && stopPickerFn) stopPickerFn(true);
 
@@ -2151,6 +2151,31 @@
       }
       .btn:hover:not(:disabled) { background: rgba(255,255,255,0.16); color: #fff; }
       .btn:disabled { opacity: 0.4; cursor: default; }
+      .safe-mode {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 7px;
+        border: 1px solid rgba(16,185,129,0.28);
+        border-radius: 999px;
+        background: rgba(16,185,129,0.08);
+        color: #a7f3d0;
+        font: 600 10.5px/1 system-ui, sans-serif;
+        cursor: pointer;
+        user-select: none;
+      }
+      .safe-mode input {
+        width: 12px;
+        height: 12px;
+        margin: 0;
+        accent-color: #10b981;
+        cursor: pointer;
+      }
+      .safe-mode.active {
+        background: rgba(16,185,129,0.2);
+        border-color: rgba(52,211,153,0.68);
+        color: #d1fae5;
+      }
       .btn-save {
         border: none;
         background: linear-gradient(135deg, #10b981, #059669);
@@ -2165,6 +2190,17 @@
     bar.className = 'bar';
     const label = document.createElement('span');
     label.textContent = tr('recPromptZero');
+    const safeModeLabel = document.createElement('label');
+    safeModeLabel.className = 'safe-mode';
+    safeModeLabel.title = tr('recShieldTitle');
+    const safeModeToggle = document.createElement('input');
+    safeModeToggle.type = 'checkbox';
+    safeModeToggle.checked = false;
+    safeModeToggle.setAttribute('aria-label', tr('recShieldLabel'));
+    const safeModeText = document.createElement('span');
+    safeModeText.textContent = tr('recShieldLabel');
+    safeModeLabel.append(safeModeToggle, safeModeText);
+
     const undoBtn = document.createElement('button');
     undoBtn.type = 'button';
     undoBtn.className = 'btn';
@@ -2178,9 +2214,67 @@
     cancelBtn.type = 'button';
     cancelBtn.className = 'btn';
     cancelBtn.textContent = tr('pickerCancel');
-    bar.append(label, undoBtn, doneBtn, cancelBtn);
+    bar.append(label, safeModeLabel, undoBtn, doneBtn, cancelBtn);
     recShadow.append(recStyle, bar);
     document.documentElement.appendChild(recHost);
+
+    let safeModeActive = false;
+    let safeOverlayHost = null;
+
+    const setSafeMode = (enabled) => {
+      safeModeActive = Boolean(enabled);
+      safeModeLabel.classList.toggle('active', safeModeActive);
+
+      if (!safeModeActive) {
+        if (safeOverlayHost) safeOverlayHost.remove();
+        safeOverlayHost = null;
+        return;
+      }
+
+      if (safeOverlayHost && safeOverlayHost.isConnected) return;
+
+      safeOverlayHost = document.createElement('div');
+      safeOverlayHost.setAttribute('data-ac-overlay', '1');
+      safeOverlayHost.setAttribute('aria-hidden', 'true');
+      safeOverlayHost.style.cssText =
+        'all:initial;position:fixed;inset:0;width:100vw;height:100vh;z-index:2147483647;pointer-events:auto;display:block;';
+      const shieldShadow = safeOverlayHost.attachShadow({ mode: 'closed' });
+      const shieldStyle = document.createElement('style');
+      shieldStyle.textContent = `
+        :host {
+          all: initial;
+          position: fixed;
+          inset: 0;
+          width: 100vw;
+          height: 100vh;
+          pointer-events: auto;
+        }
+        .veil {
+          position: fixed;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          box-sizing: border-box;
+          border: 2px solid rgba(16,185,129,0.62);
+          background: rgba(16,185,129,0.12);
+          box-shadow: inset 0 0 0 2px rgba(16,185,129,0.12);
+          cursor: crosshair;
+          pointer-events: auto;
+          user-select: none;
+          -webkit-user-select: none;
+        }
+      `;
+      const veil = document.createElement('div');
+      veil.className = 'veil';
+      shieldShadow.append(shieldStyle, veil);
+
+      // Highest page-layer z-index, inserted just before the recorder toolbar.
+      document.documentElement.insertBefore(safeOverlayHost, recHost);
+    };
+
+    safeModeToggle.addEventListener('change', () => {
+      setSafeMode(safeModeToggle.checked);
+    });
 
     const refreshLabel = () => {
       label.textContent =
@@ -2191,13 +2285,8 @@
       doneBtn.textContent = steps.length ? tr('recSaveCount', { n: steps.length }) : tr('recSave');
     };
 
-    const onClickCapture = (e) => {
-      const path = e.composedPath ? e.composedPath() : [e.target];
-      if (path.some((n) => n === recHost || isOwnOverlay(n))) return;
-      const rawTarget = path.find((n) => n && n.nodeType === 1);
-      const target = promoteInteractiveTarget(rawTarget, Boolean(e.altKey));
+    const recordTargetClick = (target, x, y) => {
       if (!target || target === document.documentElement || target === document.body) return;
-
       try {
         const now = performance.now();
         if (steps.length > 0) {
@@ -2211,9 +2300,60 @@
         step.fixedInterval = true;
         steps.push(step);
         refreshLabel();
-        showRipple(e.clientX, e.clientY, '#ef4444');
-      } catch (_) {}
+        showRipple(x, y, '#ef4444');
+      } catch (_) {
+        showToast(tr('toastSaveMacroErr'), '#ef4444');
+      }
     };
+
+    const onClickCapture = (e) => {
+      const path = e.composedPath ? e.composedPath() : [e.target];
+      if (path.some((n) => n === recHost)) return;
+
+      if (safeModeActive) {
+        // Block website click handlers and native link/button activation.
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+
+        const clickedShield = path.some((n) => n === safeOverlayHost);
+        let rawTarget = null;
+        if (clickedShield && safeOverlayHost) {
+          const previousDisplay = safeOverlayHost.style.display;
+          safeOverlayHost.style.display = 'none';
+          try {
+            rawTarget = document.elementFromPoint(e.clientX, e.clientY);
+          } finally {
+            safeOverlayHost.style.display = previousDisplay || 'block';
+          }
+        } else {
+          rawTarget = path.find((n) => n && n.nodeType === 1 && !isOwnOverlay(n));
+        }
+
+        const target = promoteInteractiveTarget(rawTarget, Boolean(e.altKey));
+        recordTargetClick(target, e.clientX, e.clientY);
+        return;
+      }
+
+      if (path.some((n) => isOwnOverlay(n))) return;
+      const rawTarget = path.find((n) => n && n.nodeType === 1);
+      const target = promoteInteractiveTarget(rawTarget, Boolean(e.altKey));
+      recordTargetClick(target, e.clientX, e.clientY);
+    };
+
+    const blockSafePageEvents = (e) => {
+      if (!safeModeActive) return;
+      const path = e.composedPath ? e.composedPath() : [e.target];
+      if (path.some((n) => n === recHost)) return;
+      if (e.type === 'contextmenu') e.preventDefault();
+      e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    };
+
+    const safeBlockedEvents = [
+      'pointerdown', 'mousedown', 'pointerup', 'mouseup',
+      'auxclick', 'dblclick', 'contextmenu',
+    ];
 
     const onKey = (e) => {
       if (e.key === 'Escape') {
@@ -2238,7 +2378,11 @@
       if (!recording) return buildStatus();
       recording = false;
       stopRecordFn = null;
+      setSafeMode(false);
       window.removeEventListener('click', onClickCapture, true);
+      safeBlockedEvents.forEach((type) =>
+        window.removeEventListener(type, blockSafePageEvents, true)
+      );
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pagehide', onPageHide);
       recHost.remove();
@@ -2302,6 +2446,9 @@
 
     stopRecordFn = finish;
     window.addEventListener('click', onClickCapture, true);
+    safeBlockedEvents.forEach((type) =>
+      window.addEventListener(type, blockSafePageEvents, true)
+    );
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('pagehide', onPageHide);
     notifyState('recording');
