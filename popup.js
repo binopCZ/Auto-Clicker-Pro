@@ -1,4 +1,4 @@
-/* Auto Clicker v4.2.0 — Popup & Side Panel Controller */
+/* Auto Clicker v4.4.0 — Popup & Side Panel Controller */
 const S = globalThis.ACShared;
 const I18N = globalThis.ACI18n;
 
