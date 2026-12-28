@@ -208,6 +208,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  if (msg.type === 'AC_OPEN_APP_WINDOW') {
+    chrome.windows.create({
+      url: chrome.runtime.getURL('popup.html'),
+      type: 'popup',
+      width: 420,
+      height: 760,
+      focused: true,
+    }).then(
+      (appWindow) => sendResponse({ ok: Boolean(appWindow && appWindow.id), windowId: appWindow && appWindow.id }),
+      () => sendResponse({ ok: false, error: 'open-app-failed' })
+    );
+    return true;
+  }
+
   if (msg.type === 'AC_OPEN_SIDEPANEL') {
     getActiveTab().then(async (tab) => {
       try {

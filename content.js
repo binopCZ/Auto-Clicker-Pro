@@ -1545,6 +1545,7 @@
     const replaceId = options && options.replaceTargetId ? String(options.replaceTargetId) : '';
     const replaceLabel = options && options.replaceLabel ? String(options.replaceLabel) : '';
     const isReplaceMode = Boolean(replaceId);
+    const reopenAppOnFinish = options.reopenApp !== false;
 
     const sessionTargets = []; // [{ id, label, el, pin }]
     let moveRaf = 0;
@@ -1627,6 +1628,8 @@
 
     const bar = document.createElement('div');
     bar.className = 'bar';
+    bar.style.cursor = 'grab';
+    bar.style.touchAction = 'none';
     const dot = document.createElement('span');
     dot.className = 'dot';
     const statusLabel = document.createElement('span');
@@ -1667,6 +1670,51 @@
       const path = e.composedPath ? e.composedPath() : [e.target];
       return path.some((n) => n === pickerHost);
     };
+
+    // Drag the selection toolbar by its empty area without stealing button clicks.
+    let toolbarDragging = false;
+    let toolbarPointerId = null;
+    let toolbarStartX = 0;
+    let toolbarStartY = 0;
+    let toolbarStartLeft = 0;
+    let toolbarStartTop = 0;
+    bar.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || (e.target.closest && e.target.closest('button'))) return;
+      const rect = pickerHost.getBoundingClientRect();
+      toolbarDragging = true;
+      toolbarPointerId = e.pointerId;
+      toolbarStartX = e.clientX;
+      toolbarStartY = e.clientY;
+      toolbarStartLeft = rect.left;
+      toolbarStartTop = rect.top;
+      pickerHost.style.left = rect.left + 'px';
+      pickerHost.style.top = rect.top + 'px';
+      pickerHost.style.transform = 'none';
+      bar.style.cursor = 'grabbing';
+      try { bar.setPointerCapture(e.pointerId); } catch (_) {}
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    bar.addEventListener('pointermove', (e) => {
+      if (!toolbarDragging || e.pointerId !== toolbarPointerId) return;
+      const rect = pickerHost.getBoundingClientRect();
+      const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+      const maxTop = Math.max(8, window.innerHeight - rect.height - 8);
+      const left = Math.max(8, Math.min(maxLeft, toolbarStartLeft + e.clientX - toolbarStartX));
+      const top = Math.max(8, Math.min(maxTop, toolbarStartTop + e.clientY - toolbarStartY));
+      pickerHost.style.left = left + 'px';
+      pickerHost.style.top = top + 'px';
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    const finishToolbarDrag = (e) => {
+      if (!toolbarDragging || (e && e.pointerId !== toolbarPointerId)) return;
+      toolbarDragging = false;
+      toolbarPointerId = null;
+      bar.style.cursor = 'grab';
+    };
+    bar.addEventListener('pointerup', finishToolbarDrag);
+    bar.addEventListener('pointercancel', finishToolbarDrag);
 
     const refreshBar = () => {
       if (isReplaceMode) return;
@@ -1829,6 +1877,13 @@
             }
             await chrome.storage.local.set({ acConfig: cfg });
           });
+          if (reopenAppOnFinish) {
+            enqueueStorage(async () => {
+              try {
+                await chrome.runtime.sendMessage({ type: 'AC_OPEN_APP_WINDOW' });
+              } catch (_) {}
+            });
+          }
           showToast(
             tr('toastReplaced', { label: smartTarget.label, stability: smartTarget.stability }),
             '#06b6d4'
@@ -1876,14 +1931,14 @@
     const onKey = (e) => {
       if (e.key === 'Escape' || e.key === 'Enter') {
         e.preventDefault();
-        cleanup(true);
+        cleanup(true, true);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         undoLast();
       }
     };
 
-    function cleanup(keepAdded = true) {
+    function cleanup(keepAdded = true, reopenApp = false) {
       if (!pickerActive) return buildStatus();
       pickerActive = false;
       stopPickerFn = null;
@@ -1925,6 +1980,13 @@
       }
 
       notifyState('idle');
+      if (reopenApp && reopenAppOnFinish) {
+        enqueueStorage(async () => {
+          try {
+            await chrome.runtime.sendMessage({ type: 'AC_OPEN_APP_WINDOW' });
+          } catch (_) {}
+        });
+      }
       return buildStatus();
     }
 
@@ -1945,13 +2007,13 @@
     doneBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      cleanup(true);
+      cleanup(true, true);
     });
 
     cancelBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      cleanup(false);
+      cleanup(false, true);
     });
 
     stopPickerFn = cleanup;
@@ -1969,8 +2031,9 @@
   }
 
   // --- Macro Recorder (Shadow DOM isolated banner + Undo + navigation-safe persistence) ---
-  function startRecorder() {
+  function startRecorder(options = {}) {
     if (recording) return buildStatus();
+    const reopenAppOnFinish = options.reopenApp !== false;
     if (running) stopEngine();
     if (pickerActive && stopPickerFn) stopPickerFn(true);
 
@@ -2081,7 +2144,7 @@
     const onKey = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        finish(true);
+        finish(true, true);
       }
     };
 
@@ -2097,7 +2160,7 @@
       }
     };
 
-    async function finish(save = true) {
+    async function finish(save = true, reopenApp = false) {
       if (!recording) return buildStatus();
       recording = false;
       stopRecordFn = null;
@@ -2124,6 +2187,11 @@
         showToast(save ? tr('toastNoSteps') : tr('toastRecordCanceled'), '#64748b');
       }
       notifyState('idle');
+      if (reopenApp && reopenAppOnFinish) {
+        try {
+          await chrome.runtime.sendMessage({ type: 'AC_OPEN_APP_WINDOW' });
+        } catch (_) {}
+      }
       return buildStatus();
     }
 
@@ -2149,13 +2217,13 @@
     doneBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      finish(true);
+      finish(true, true);
     });
 
     cancelBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      finish(false);
+      finish(false, true);
     });
 
     stopRecordFn = finish;
@@ -2271,9 +2339,9 @@
 
     if (msg.type === 'AC_TOGGLE_RECORD') {
       if (recording && stopRecordFn) {
-        Promise.resolve(stopRecordFn(true)).then((status) => sendResponse(status));
+        Promise.resolve(stopRecordFn(true, msg.reopenApp !== false)).then((status) => sendResponse(status));
       } else {
-        sendResponse(startRecorder());
+        sendResponse(startRecorder(msg));
       }
       return true;
     }

@@ -805,6 +805,12 @@ body.sidepanel .target-list {
 }
 
 .target-card:hover { border-color: var(--border-strong); }
+.target-card { cursor: grab; }
+.target-card.dragging { opacity: 0.45; cursor: grabbing; }
+.target-card.drag-over {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
 .target-card.disabled { opacity: 0.55; }
 
 .target-card.editing {
