@@ -1,4 +1,4 @@
-/* Auto Clicker v4.2.0 — Manifest V3 Service Worker */
+/* Auto Clicker v4.4.0 — Manifest V3 Service Worker */
 importScripts('shared.js', 'i18n.js');
 
 const S = globalThis.ACShared;
