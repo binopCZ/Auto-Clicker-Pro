@@ -905,7 +905,7 @@ el('profile-chip').addEventListener('click', () => switchTab('settings'));
 // --- Actions ---
 function triggerPick(options = {}) {
   showError('');
-  const payload = { type: 'AC_START_PICKER', reopenApp: !isSidePanel };
+  const payload = { type: 'AC_START_PICKER', showHudOnFinish: !isSidePanel };
   if (options && typeof options === 'object' && options.replaceTargetId) {
     payload.replaceTargetId = options.replaceTargetId;
     payload.replaceLabel = options.replaceLabel || '';
@@ -928,7 +928,7 @@ function triggerPick(options = {}) {
 function triggerRecord() {
   showError('');
   chrome.runtime.sendMessage(
-    { type: 'AC_TO_TAB', payload: { type: 'AC_TOGGLE_RECORD', reopenApp: !isSidePanel } },
+    { type: 'AC_TO_TAB', payload: { type: 'AC_TOGGLE_RECORD', showHudOnFinish: !isSidePanel } },
     (res) => {
       void chrome.runtime.lastError;
       if (!res || !res.ok) {
