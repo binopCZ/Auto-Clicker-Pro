@@ -208,7 +208,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  if (msg.type === 'AC_OPEN_SIDEPANEL') {
   if (msg.type === 'AC_OPEN_APP_WINDOW') {
     chrome.windows.create({
       url: chrome.runtime.getURL('popup.html'),
@@ -223,7 +222,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-
+  if (msg.type === 'AC_OPEN_SIDEPANEL') {
     getActiveTab().then(async (tab) => {
       try {
         if (chrome.sidePanel && chrome.sidePanel.open && tab && tab.windowId) {
