@@ -1545,7 +1545,7 @@
     const replaceId = options && options.replaceTargetId ? String(options.replaceTargetId) : '';
     const replaceLabel = options && options.replaceLabel ? String(options.replaceLabel) : '';
     const isReplaceMode = Boolean(replaceId);
-    const reopenAppOnFinish = options.reopenApp !== false;
+    const showHudOnFinish = options.showHudOnFinish !== false;
 
     const sessionTargets = []; // [{ id, label, el, pin }]
     let moveRaf = 0;
@@ -1877,11 +1877,11 @@
             }
             await chrome.storage.local.set({ acConfig: cfg });
           });
-          if (reopenAppOnFinish) {
+          if (showHudOnFinish) {
             enqueueStorage(async () => {
-              try {
-                await chrome.runtime.sendMessage({ type: 'AC_OPEN_APP_WINDOW' });
-              } catch (_) {}
+              hudVisible = true;
+              ensureHud();
+              updateHud();
             });
           }
           showToast(
@@ -1938,7 +1938,7 @@
       }
     };
 
-    function cleanup(keepAdded = true, reopenApp = false) {
+    function cleanup(keepAdded = true, showMiniHud = false) {
       if (!pickerActive) return buildStatus();
       pickerActive = false;
       stopPickerFn = null;
@@ -1980,12 +1980,10 @@
       }
 
       notifyState('idle');
-      if (reopenApp && reopenAppOnFinish) {
-        enqueueStorage(async () => {
-          try {
-            await chrome.runtime.sendMessage({ type: 'AC_OPEN_APP_WINDOW' });
-          } catch (_) {}
-        });
+      if (showMiniHud && showHudOnFinish) {
+        hudVisible = true;
+        ensureHud();
+        updateHud();
       }
       return buildStatus();
     }
@@ -2013,7 +2011,7 @@
     cancelBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      cleanup(false, true);
+      cleanup(false);
     });
 
     stopPickerFn = cleanup;
@@ -2160,7 +2158,7 @@
       }
     };
 
-    async function finish(save = true, reopenApp = false) {
+    async function finish(save = true, showMiniHud = false) {
       if (!recording) return buildStatus();
       recording = false;
       stopRecordFn = null;
@@ -2187,10 +2185,10 @@
         showToast(save ? tr('toastNoSteps') : tr('toastRecordCanceled'), '#64748b');
       }
       notifyState('idle');
-      if (reopenApp && reopenAppOnFinish) {
-        try {
-          await chrome.runtime.sendMessage({ type: 'AC_OPEN_APP_WINDOW' });
-        } catch (_) {}
+      if (showMiniHud && showHudOnFinish) {
+        hudVisible = true;
+        ensureHud();
+        updateHud();
       }
       return buildStatus();
     }
@@ -2223,7 +2221,7 @@
     cancelBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      finish(false, true);
+      finish(false);
     });
 
     stopRecordFn = finish;
@@ -2339,7 +2337,7 @@
 
     if (msg.type === 'AC_TOGGLE_RECORD') {
       if (recording && stopRecordFn) {
-        Promise.resolve(stopRecordFn(true, msg.reopenApp !== false)).then((status) => sendResponse(status));
+        Promise.resolve(stopRecordFn(true, msg.showHudOnFinish !== false)).then((status) => sendResponse(status));
       } else {
         sendResponse(startRecorder(msg));
       }
