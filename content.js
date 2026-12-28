@@ -139,32 +139,108 @@
       lastRippleAt = now;
     }
     activeRipples += 1;
-    const dot = document.createElement('div');
-    dot.setAttribute('data-ac-overlay', '1');
-    dot.style.cssText = [
+
+    // Use a tiny Shadow DOM overlay so page-wide CSS cannot hide or restyle
+    // the click indicator. The host is fixed at the actual click coordinates.
+    const markerHost = document.createElement('div');
+    markerHost.setAttribute('data-ac-overlay', '1');
+    markerHost.setAttribute('aria-hidden', 'true');
+    markerHost.style.cssText = [
+      'all:initial',
       'position:fixed',
       `left:${x}px`,
       `top:${y}px`,
-      'width:18px',
-      'height:18px',
-      'border-radius:999px',
-      `border:2px solid ${color}`,
-      `box-shadow:0 0 12px ${color}88`,
+      'width:0',
+      'height:0',
+      'overflow:visible',
       'pointer-events:none',
-      'z-index:2147483646',
-      'transform:translate(-50%,-50%) scale(0.35)',
-      'opacity:0.95',
-      'transition:transform 420ms cubic-bezier(0.16,1,0.3,1), opacity 420ms ease',
+      'z-index:2147483647',
+      'contain:layout style',
     ].join(';');
-    document.documentElement.appendChild(dot);
+
+    const shadow = markerHost.attachShadow({ mode: 'closed' });
+    const style = document.createElement('style');
+    style.textContent = `
+      :host { all: initial; pointer-events: none; }
+      .ring {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 20px;
+        height: 20px;
+        box-sizing: border-box;
+        border: 3px solid var(--ac-ripple-color, #10b981);
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--ac-ripple-color, #10b981) 18%, transparent);
+        box-shadow:
+          0 0 0 2px #fff,
+          0 0 0 4px #080b10,
+          0 0 18px 5px var(--ac-ripple-color, #10b981);
+        opacity: .98;
+        transform: translate(-50%, -50%) scale(.45);
+        transition:
+          transform 560ms cubic-bezier(.16, 1, .3, 1),
+          opacity 560ms ease;
+        will-change: transform, opacity;
+      }
+      .center {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 12px;
+        height: 12px;
+        box-sizing: border-box;
+        border: 2px solid #080b10;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow:
+          0 0 0 2px #fff,
+          0 1px 9px 2px rgba(0, 0, 0, .9);
+        transform: translate(-50%, -50%) scale(.72);
+        opacity: 1;
+        transition:
+          transform 160ms cubic-bezier(.2, .8, .2, 1),
+          opacity 180ms ease;
+        will-change: transform, opacity;
+      }
+      .core {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: #080b10;
+        transform: translate(-50%, -50%);
+      }
+    `;
+    style.setProperty('--ac-ripple-color', color);
+
+    const ring = document.createElement('div');
+    ring.className = 'ring';
+    const center = document.createElement('div');
+    center.className = 'center';
+    const core = document.createElement('span');
+    core.className = 'core';
+    center.appendChild(core);
+    shadow.append(style, ring, center);
+    document.documentElement.appendChild(markerHost);
+
     requestAnimationFrame(() => {
-      dot.style.transform = 'translate(-50%,-50%) scale(2.4)';
-      dot.style.opacity = '0';
+      ring.style.transform = 'translate(-50%, -50%) scale(2.75)';
+      ring.style.opacity = '0';
+      center.style.transform = 'translate(-50%, -50%) scale(1)';
     });
+
+    setTimeout(() => {
+      center.style.opacity = '0';
+      center.style.transform = 'translate(-50%, -50%) scale(.78)';
+    }, 390);
+
     setTimeout(() => {
       activeRipples = Math.max(0, activeRipples - 1);
-      dot.remove();
-    }, 460);
+      markerHost.remove();
+    }, 620);
   }
 
   function isOwnOverlay(node) {
