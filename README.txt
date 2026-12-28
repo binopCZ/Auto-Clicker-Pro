@@ -1,4 +1,4 @@
-Auto Clicker 4.2.0 — Chrome Manifest V3
+Auto Clicker 4.4.0 — Chrome Manifest V3
 ========================================
 
 A local Chrome extension for automating repeated clicks on web pages.
