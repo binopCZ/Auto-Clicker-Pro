@@ -1,4 +1,4 @@
-/* Auto Clicker v4.2.0 — Shared Config, Migration & Helpers */
+/* Auto Clicker v4.4.0 — Shared Config, Migration & Helpers */
 (() => {
   function clampNumber(val, min, max, fallback) {
     const n = Number(val);
