@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Auto Clicker",
-  "version": "4.2.0",
+  "version": "4.4.0",
   "description": "Local Chrome auto-clicker with multi-target selection, macro recording, per-site profiles, and on-demand access to the active tab.",
   "permissions": ["activeTab", "storage", "scripting", "sidePanel"],
   "commands": {
@@ -25,7 +25,7 @@
   "background": { "service_worker": "background.js" },
   "side_panel": { "default_path": "popup.html?view=sidepanel" },
   "action": {
-    "default_title": "Auto Clicker v4.2.0",
+    "default_title": "Auto Clicker v4.4.0",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
