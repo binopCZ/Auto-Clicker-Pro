@@ -1877,6 +1877,13 @@
             }
             await chrome.storage.local.set({ acConfig: cfg });
           });
+          if (reopenAppOnFinish) {
+            enqueueStorage(async () => {
+              try {
+                await chrome.runtime.sendMessage({ type: 'AC_OPEN_APP_WINDOW' });
+              } catch (_) {}
+            });
+          }
           showToast(
             tr('toastReplaced', { label: smartTarget.label, stability: smartTarget.stability }),
             '#06b6d4'
