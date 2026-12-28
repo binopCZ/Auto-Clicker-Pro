@@ -255,6 +255,8 @@
       recPromptMany: '● Click on the page ({n} steps)',
       recSave: 'Save',
       recSaveCount: 'Save ({n})',
+      recShieldLabel: 'Safe',
+      recShieldTitle: 'Block page interactions while recording. Clicks are saved as steps but are not activated on the website.',
     },
 
     es: {
@@ -485,6 +487,8 @@
       recPromptMany: '● Haz clic en la página ({n} pasos)',
       recSave: 'Guardar',
       recSaveCount: 'Guardar ({n})',
+      recShieldLabel: 'Seguro',
+      recShieldTitle: 'Bloquea las interacciones con la página mientras grabas. Los clics se guardan como pasos, pero no se activan en el sitio web.',
     },
 
     de: {
@@ -715,6 +719,8 @@
       recPromptMany: '● Auf Seite klicken ({n} Schritte)',
       recSave: 'Speichern',
       recSaveCount: 'Speichern ({n})',
+      recShieldLabel: 'Sicher',
+      recShieldTitle: 'Blockiert Seitenaktionen während der Aufnahme. Klicks werden gespeichert, aber nicht auf der Website ausgeführt.',
     },
 
     cs: {
@@ -950,6 +956,8 @@
       recPromptMany: '● Klikej na stránce ({n} kroků)',
       recSave: 'Uložit',
       recSaveCount: 'Uložit ({n})',
+      recShieldLabel: 'Bezpečně',
+      recShieldTitle: 'Během nahrávání zablokuje ovládání webu. Kliknutí se uloží jako kroky, ale na stránce se neprovedou.',
     },
   };
 
