@@ -286,6 +286,44 @@ function renderTargets(profile) {
       (isActiveStep ? ' active-step' : '');
     card.dataset.targetId = t.id;
     card.dataset.targetIndex = String(i);
+    card.draggable = true;
+    card.title = 'Drag to change target order';
+    card.addEventListener('dragstart', (e) => {
+      const interactive = e.target && e.target.closest
+        ? e.target.closest('button, input, select, textarea, a')
+        : null;
+      if (interactive) {
+        e.preventDefault();
+        return;
+      }
+      card.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', t.id);
+    });
+    card.addEventListener('dragend', () => {
+      card.classList.remove('dragging');
+      list.querySelectorAll('.target-card').forEach((node) => node.classList.remove('drag-over'));
+    });
+    card.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      card.classList.add('drag-over');
+    });
+    card.addEventListener('dragleave', (e) => {
+      if (!card.contains(e.relatedTarget)) card.classList.remove('drag-over');
+    });
+    card.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      card.classList.remove('drag-over');
+      const draggedId = e.dataTransfer.getData('text/plain');
+      const from = profile.targets.findIndex((item) => item.id === draggedId);
+      const to = profile.targets.findIndex((item) => item.id === t.id);
+      if (from < 0 || to < 0 || from === to) return;
+      const [moved] = profile.targets.splice(from, 1);
+      profile.targets.splice(to, 0, moved);
+      await save();
+      render();
+    });
 
     const mainRow = document.createElement('div');
     mainRow.className = 'target-row-main';
@@ -867,7 +905,7 @@ el('profile-chip').addEventListener('click', () => switchTab('settings'));
 // --- Actions ---
 function triggerPick(options = {}) {
   showError('');
-  const payload = { type: 'AC_START_PICKER' };
+  const payload = { type: 'AC_START_PICKER', reopenApp: !isSidePanel };
   if (options && typeof options === 'object' && options.replaceTargetId) {
     payload.replaceTargetId = options.replaceTargetId;
     payload.replaceLabel = options.replaceLabel || '';
@@ -890,7 +928,7 @@ function triggerPick(options = {}) {
 function triggerRecord() {
   showError('');
   chrome.runtime.sendMessage(
-    { type: 'AC_TO_TAB', payload: { type: 'AC_TOGGLE_RECORD' } },
+    { type: 'AC_TO_TAB', payload: { type: 'AC_TOGGLE_RECORD', reopenApp: !isSidePanel } },
     (res) => {
       void chrome.runtime.lastError;
       if (!res || !res.ok) {
